@@ -267,6 +267,7 @@ void CN64System::ExternalEvent(SystemEvent action)
     case SysEvent_RspInterrupt:
     case SysEvent_RspRun:
     case SysEvent_RspProcessRdpList:
+    case SysEvent_RspSemaphoreWait:
     case SysEvent_ResetCPU_Hard:
     case SysEvent_ResetCPU_Soft:
     case SysEvent_CloseCPU:
@@ -2364,7 +2365,7 @@ void CN64System::DelayedRelativeJump(uint64_t RelativeLocation)
     if (m_PipelineStage == PIPELINE_STAGE_JUMP)
     {
         m_PipelineStage = PIPELINE_STAGE_JUMP_DELAY_SLOT;
-        m_JumpDelayLocation = m_Reg.m_PROGRAM_COUNTER + RelativeLocation + 4;
+        m_JumpDelayLocation = m_JumpToLocation + RelativeLocation - 4;
     }
     else
     {
