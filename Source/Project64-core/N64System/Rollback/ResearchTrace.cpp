@@ -32,6 +32,33 @@ struct POKE
     uint32_t FromVi;
 };
 static std::vector<POKE> s_Pokes;
+static std::vector<uint32_t> s_DumpVis;
+struct WATCH
+{
+    bool Pointer;     // true: Address holds a game pointer, the value is at pointer + Offset
+    uint32_t Address; // physical
+    uint32_t Offset;
+    uint32_t Size; // 1, 2 or 4
+    uint32_t Last;
+    bool Seen;
+};
+static std::vector<WATCH> s_Watches;
+
+// Reads a big-endian value of 1, 2 or 4 bytes at a physical address
+static bool ReadGame(uint32_t PAddr, uint32_t Size, uint32_t & Value)
+{
+    if (g_MMU == nullptr || PAddr + Size > g_MMU->RdramSize())
+    {
+        return false;
+    }
+    uint8_t * Rdram = g_MMU->Rdram();
+    Value = 0;
+    for (uint32_t i = 0; i < Size; i++)
+    {
+        Value = (Value << 8) | Rdram[(PAddr + i) ^ 3];
+    }
+    return true;
+}
 struct SEEN
 {
     uint32_t LastVi;
@@ -108,6 +135,58 @@ void Init()
             Pos = Comma + 1;
         }
     }
+    const char * Dumps = getenv("PJ64_TRACE_DUMP");
+    if (Dumps != nullptr)
+    {
+        const char * Pos = Dumps;
+        while (*Pos != '\0')
+        {
+            char * End = nullptr;
+            uint32_t Vi = (uint32_t)strtoul(Pos, &End, 10);
+            if (End == Pos)
+            {
+                break;
+            }
+            s_DumpVis.push_back(Vi);
+            Pos = (*End == ',') ? End + 1 : End;
+        }
+    }
+    const char * Watches = getenv("PJ64_TRACE_WATCH");
+    if (Watches != nullptr)
+    {
+        std::string Text = Watches;
+        size_t Pos = 0;
+        while (Pos < Text.size())
+        {
+            size_t Comma = Text.find(',', Pos);
+            std::string Item = Text.substr(Pos, Comma == std::string::npos ? std::string::npos : Comma - Pos);
+            WATCH Watch = {false, 0, 0, 4, 0, false};
+            unsigned A = 0, O = 0, S = 4;
+            if (!Item.empty() && Item[0] == '*')
+            {
+                if (sscanf(Item.c_str() + 1, "%x+%x:%u", &A, &O, &S) >= 2)
+                {
+                    Watch.Pointer = true;
+                    Watch.Address = A & 0x1FFFFFFF;
+                    Watch.Offset = O;
+                    Watch.Size = S;
+                    s_Watches.push_back(Watch);
+                }
+            }
+            else if (sscanf(Item.c_str(), "%x:%u", &A, &S) >= 1)
+            {
+                Watch.Address = A & 0x1FFFFFFF;
+                Watch.Size = S;
+                s_Watches.push_back(Watch);
+            }
+            if (Comma == std::string::npos)
+            {
+                break;
+            }
+            Pos = Comma + 1;
+        }
+        Line("watching %u values (vi watch index address value)", (unsigned)s_Watches.size());
+    }
     if (s_File != nullptr)
     {
         fflush(s_File);
@@ -166,6 +245,53 @@ void OnVi()
             {
                 Rdram[s_Pokes[i].Address ^ 3] = s_Pokes[i].Value;
             }
+        }
+    }
+    for (size_t i = 0; i < s_Watches.size(); i++)
+    {
+        WATCH & Watch = s_Watches[i];
+        uint32_t PAddr = Watch.Address, Value = 0;
+        if (Watch.Pointer)
+        {
+            uint32_t Pointer = 0;
+            if (!ReadGame(Watch.Address, 4, Pointer) || (Pointer & 0xE0000000) != 0x80000000)
+            {
+                continue;
+            }
+            PAddr = (Pointer & 0x1FFFFFFF) + Watch.Offset;
+        }
+        if (!ReadGame(PAddr, Watch.Size, Value))
+        {
+            continue;
+        }
+        if (!Watch.Seen || Value != Watch.Last)
+        {
+            Watch.Seen = true;
+            Watch.Last = Value;
+            Line("%u watch %u %08X %X", s_Vi, (unsigned)i, PAddr, Value);
+        }
+    }
+    for (size_t i = 0; i < s_DumpVis.size(); i++)
+    {
+        if (s_DumpVis[i] != s_Vi || g_MMU == nullptr)
+        {
+            continue;
+        }
+        // The whole RDRAM in game (big-endian) byte order
+        CPath DumpFile(g_Settings->LoadStringVal(Directory_Log).c_str(), stdstr_f("rdram-%06u.bin", s_Vi).c_str());
+        FILE * Dump = fopen(DumpFile, "wb");
+        if (Dump != nullptr)
+        {
+            uint8_t * Rdram = g_MMU->Rdram();
+            uint32_t Size = g_MMU->RdramSize();
+            std::vector<uint8_t> Out(Size);
+            for (uint32_t a = 0; a < Size; a++)
+            {
+                Out[a] = Rdram[a ^ 3];
+            }
+            fwrite(Out.data(), 1, Size, Dump);
+            fclose(Dump);
+            Line("%u dump %u bytes", s_Vi, Size);
         }
     }
     if (s_ShotEvery != 0 && (s_Vi % s_ShotEvery) == 0 && g_Plugins != nullptr && g_Plugins->Gfx() != nullptr && g_Plugins->Gfx()->CaptureScreen != nullptr)

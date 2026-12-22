@@ -10,6 +10,11 @@
 //   PJ64_TRACE_SHOTS=n       screenshot every n VIs into Screenshots\
 //   PJ64_TRACE_POKE=a:v,...  write byte v at physical address a every VI
 //                            (hex; "a:v@vi" starts at that VI)
+//   PJ64_TRACE_DUMP=vi,vi    write the whole RDRAM (game byte order) at those VIs
+//                            to Logs\rdram-<vi>.bin
+//   PJ64_TRACE_WATCH=a:n,... log a value of n bytes (1, 2, 4) at physical
+//                            address a whenever it changes; "*a+off:n" reads
+//                            a game pointer at a and watches pointer + off
 //
 // Output: Logs\research-trace.txt
 namespace ResearchTrace
