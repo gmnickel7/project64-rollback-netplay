@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "NetplayUI.h"
+#include <Project64-core/N64System/Netplay/NetplayNameFilter.h>
 #include <Project64/Settings/UISettings.h>
 #include <Project64/UserInterface/WTLControls/GetCWindowText.h>
 #include <uxtheme.h>
@@ -183,6 +184,16 @@ void CNetplaySettingsDlg::OnNicknameChange(UINT /*Code*/, int /*Id*/, CWindow Co
         MessageBeep(MB_OK);
         m_FixingNickname = false;
     }
+    // A restricted name (a slur, or "CPU") gets the full message under the
+    // box as soon as it is typed; OK then refuses to save it. The message
+    // never repeats the name.
+    NetplayNameFilter::Result NameCheck = Netplay::IsValidNickname(Filtered) ? NetplayNameFilter::Check(Filtered) : NetplayNameFilter::Name_Ok;
+    if (NameCheck != NetplayNameFilter::Name_Ok)
+    {
+        m_Netplay.GetDlgItem(IDC_NP_NICK_HINT).SetWindowText(stdstr(NetplayNameFilter::Message(NameCheck)).ToUTF16().c_str());
+        NetplayTheme::SetTextColour(m_Netplay, IDC_NP_NICK_HINT, NetplayTheme::Colour_Warning);
+        return;
+    }
     m_Netplay.GetDlgItem(IDC_NP_NICK_HINT).SetWindowText(Netplay::IsValidNickname(Filtered) || Filtered.empty() ? L"3 to 16 letters (A-Z) and digits (0-9)." : L"Needs 3 to 16 letters or digits.");
     NetplayTheme::SetTextColour(m_Netplay, IDC_NP_NICK_HINT, Netplay::IsValidNickname(Filtered) || Filtered.empty() ? NetplayTheme::Colour_Muted : NetplayTheme::Colour_Warning);
 }
@@ -196,6 +207,18 @@ void CNetplaySettingsDlg::OnOk(UINT /*Code*/, int /*Id*/, CWindow /*Control*/)
         ShowPage(3);
         m_Netplay.GetDlgItem(IDC_NP_NICK_EDIT).SetFocus();
         m_Netplay.GetDlgItem(IDC_NP_NICK_HINT).SetWindowText(L"Needs 3 to 16 letters or digits.");
+        NetplayTheme::SetTextColour(m_Netplay, IDC_NP_NICK_HINT, NetplayTheme::Colour_Warning);
+        return;
+    }
+    // Restricted names are not saved: back to the nickname box, with the
+    // message under it
+    NetplayNameFilter::Result NameCheck = NetplayNameFilter::Check(Nickname);
+    if (NameCheck != NetplayNameFilter::Name_Ok)
+    {
+        CTabCtrl(GetDlgItem(IDC_NP_SETTINGS_TABS)).SetCurSel(3);
+        ShowPage(3);
+        m_Netplay.GetDlgItem(IDC_NP_NICK_EDIT).SetFocus();
+        m_Netplay.GetDlgItem(IDC_NP_NICK_HINT).SetWindowText(stdstr(NetplayNameFilter::Message(NameCheck)).ToUTF16().c_str());
         NetplayTheme::SetTextColour(m_Netplay, IDC_NP_NICK_HINT, NetplayTheme::Colour_Warning);
         return;
     }

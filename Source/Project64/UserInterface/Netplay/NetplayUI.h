@@ -91,6 +91,9 @@ private:
     void OnNicknameChange(UINT Code, int Id, CWindow Control);
     void OnGameChange(UINT Code, int Id, CWindow Control);
     bool SaveNickname();
+    // Sets the hint beside the nickname box, Host and Join, and the status
+    // area for the name that is in the box now
+    void ShowNicknameState();
     bool EnsureControllerSetUp();
     void OnQuit(UINT Code, int Id, CWindow Control);
     LRESULT OnLinkClick(LPNMHDR Header);
@@ -115,6 +118,7 @@ private:
     NetplayGameFile m_SingleFile;
     NetplayLaunch m_Launch;
     bool m_FixingNickname = false;
+    bool m_RestrictedShown = false; // the status area holds the restricted-name message
     CNetplayTips m_Tips;
 };
 

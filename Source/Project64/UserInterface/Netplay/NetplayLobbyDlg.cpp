@@ -2,6 +2,7 @@
 
 #include "NetplayUI.h"
 #include <Project64-core/N64System/Netplay/NetplayMatch.h>
+#include <Project64-core/N64System/Netplay/NetplayNameFilter.h>
 #include <Project64/Settings/UISettings.h>
 #include <algorithm>
 #include <time.h>
@@ -160,6 +161,9 @@ void CNetplayLobbyDlg::OnSize(UINT /*Type*/, CSize /*Size*/)
 
 // Sent to a joiner the host removes; the joiner shows it as is
 static const char * const RemovedReason = "The host removed you from the lobby.";
+// How both messages of the name filter start. The host sends the whole
+// message to a joiner it refuses for a restricted nickname.
+static const char * const RestrictedNameReason = "Blocked: restricted name.";
 
 static void Place(HWND Dialog, int Id, const Netplay::LayoutRect & r, int ExtraHeight = 0)
 {
@@ -630,6 +634,11 @@ void CNetplayLobbyDlg::JoinerLeft(int Slot, const std::string & Reason)
     // A full lobby gets a new connect code now, and that banner comes a
     // moment later: it leads with this note so the host still sees who went
     m_LeftNote = Reason.find(RemovedReason) != std::string::npos ? "You removed " + Name + ". " : (Reason.find("left the lobby") != std::string::npos ? Name + " left. " : Name + " is gone (" + Reason + "). ");
+    if (Reason.find(RestrictedNameReason) != std::string::npos)
+    {
+        // Refused in PeerInfoArrived; the name itself is never shown
+        m_LeftNote = "A player was refused: their nickname is a restricted name. ";
+    }
     m_LeftNoteAt = ::GetTickCount();
     SetBanner(m_LeftNote + "Their spot is open again.");
 }
@@ -637,6 +646,15 @@ void CNetplayLobbyDlg::JoinerLeft(int Slot, const std::string & Reason)
 void CNetplayLobbyDlg::PeerInfoArrived(int Slot, const NetplayPeerInfo & Info)
 {
     Netplay::CompatInfo Peer = FromPeerInfo(Info);
+    // Restricted nicknames (slurs, "CPU") are refused on every PC, whatever
+    // app the other player runs: the host turns such a joiner away, and a
+    // joiner leaves such a host. The name is replaced first, so it is never
+    // shown or written to the log.
+    NetplayNameFilter::Result NameCheck = NetplayNameFilter::Check(Peer.Nickname);
+    if (NameCheck != NetplayNameFilter::Name_Ok)
+    {
+        Peer.Nickname = m_IsHost ? "A player" : "The host";
+    }
     {
         std::string Settings;
         for (size_t i = 0; i < Peer.Settings.size(); i++)
@@ -652,6 +670,23 @@ void CNetplayLobbyDlg::PeerInfoArrived(int Slot, const NetplayPeerInfo & Info)
             m_LoggedInfo[Index] = Line;
             NetplayLog("%s", Line.c_str());
         }
+    }
+    if (NameCheck != NetplayNameFilter::Name_Ok && m_Session)
+    {
+        if (m_IsHost)
+        {
+            if (Slot >= 1 && Slot < Netplay::MaxPlayers)
+            {
+                // The joiner is shown this message as the reason
+                NetplayLog("lobby: refused the player in slot %d: restricted nickname", Slot);
+                m_Session->Kick(Slot, NetplayNameFilter::Message(NameCheck));
+            }
+            return;
+        }
+        NetplayLog("lobby: leaving, the host's nickname is a restricted name");
+        m_Session->Leave(NetplayNameFilter::Message(NameCheck));
+        ReturnToStart(std::string("Couldn't join: the host's nickname is a restricted name. ") + (NameCheck == NetplayNameFilter::Name_Cpu ? "\"CPU\" is reserved for computer players." : "Nicknames can't contain slurs."));
+        return;
     }
     if (m_IsHost)
     {
@@ -721,6 +756,14 @@ void CNetplayLobbyDlg::PeerLeft(const std::string & Reason)
         if (Reason.find(RemovedReason) != std::string::npos)
         {
             ReturnToStart(RemovedReason);
+            return;
+        }
+        // The host refused this player's nickname (its word list can be
+        // newer than this app's): show the message as it came
+        size_t Restricted = Reason.find(RestrictedNameReason);
+        if (Restricted != std::string::npos)
+        {
+            ReturnToStart(Reason.substr(Restricted));
             return;
         }
         ReturnToStart(WasConnected ? "The host left the lobby (" + Reason + ")" : "Couldn't join: " + Reason);
@@ -889,6 +932,15 @@ void CNetplayLobbyDlg::NetTick()
             break;
         case CNetplaySession::Ev_Roster:
             m_Roster = Event.Roster;
+            // The host lists a joiner before it has refused them for a
+            // restricted nickname: such a name is not shown here either
+            for (size_t i = 0; i < m_Roster.size(); i++)
+            {
+                if (NetplayNameFilter::Check(m_Roster[i].Nickname) != NetplayNameFilter::Name_Ok)
+                {
+                    m_Roster[i].Nickname = stdstr_f("Player %d", m_Roster[i].Player);
+                }
+            }
             break;
         }
     }

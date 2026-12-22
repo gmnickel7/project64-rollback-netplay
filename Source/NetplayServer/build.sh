@@ -9,11 +9,15 @@ Net="$Here/../Project64-core/N64System/Netplay"
 Work=$(mktemp -d)
 trap 'rm -rf "$Work"' EXIT
 # The netplay files include "stdafx.h" from their own folder; use the test stand-in
-for f in NetplayMatch.cpp NetplayMatch.h NetplaySocket.cpp NetplaySocket.h NetplayWire.h; do
+for f in NetplayMatch.cpp NetplayMatch.h NetplaySocket.cpp NetplaySocket.h NetplayWire.h \
+    NetplaySha256.h NetplayScoreWire.h NetplayScoreBoards.cpp NetplayScoreBoards.h NetplayScoreStore.cpp NetplayScoreStore.h \
+    NetplayScoreServer.cpp NetplayScoreServer.h NetplayNameFilter.cpp NetplayNameFilter.h; do
     ln -s "$Net/$f" "$Work/$f"
 done
 ln -s "$Net/Tests/stdafx.h" "$Work/stdafx.h"
-${CXX:-g++} -std=c++14 -O2 -Wall -Wextra -I"$Work" "$Here/NetplayServer.cpp" "$Work/NetplayMatch.cpp" "$Work/NetplaySocket.cpp" -o "$Here/netplay-server"
+# The leaderboard (--data) writes its journal on a second thread: -pthread
+${CXX:-g++} -std=c++14 -O2 -Wall -Wextra -pthread -I"$Work" "$Here/NetplayServer.cpp" "$Work/NetplayMatch.cpp" "$Work/NetplaySocket.cpp" \
+    "$Work/NetplayScoreBoards.cpp" "$Work/NetplayScoreStore.cpp" "$Work/NetplayScoreServer.cpp" "$Work/NetplayNameFilter.cpp" -o "$Here/netplay-server"
 echo "Built $Here/netplay-server"
 if [ "$1" = "stress" ]; then
     ${CXX:-g++} -std=c++14 -O2 -Wall -Wextra -I"$Work" "$Here/NetplayServerStress.cpp" "$Work/NetplaySocket.cpp" -o "$Here/netplay-server-stress"

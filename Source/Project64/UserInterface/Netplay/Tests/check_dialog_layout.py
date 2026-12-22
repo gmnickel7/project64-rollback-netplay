@@ -5,7 +5,8 @@ For every dialog it checks that:
   * every control lies inside the dialog,
   * no two controls overlap (a group box may only fully contain controls),
   * static text fits its box (lines needed vs. lines available) unless the
-    control truncates with an ellipsis, and button labels fit their buttons.
+    control truncates with an ellipsis, and button labels fit their buttons,
+  * the longer texts set at run time (RUNTIME_TEXTS) fit their boxes as well.
 
 Text width is estimated in dialog units from the MS Shell Dlg 8 metrics
 (4 dialog units = one average character), then widened by 20% so that a
@@ -23,6 +24,16 @@ RC = os.path.join(HERE, "..", "Netplay.rc2")
 
 NARROW = set("iljtfrI.,:;'!|() ")
 WIDE = set("mwMW@%")
+
+
+# Longer texts that the code puts into a control at run time: they must fit too.
+# (The two name filter messages, shown under the nickname box in Settings.)
+RUNTIME_TEXTS = {
+    ("IDD_Netplay_Page_Netplay", "IDC_NP_NICK_HINT"): [
+        "Blocked: restricted name. Nicknames can't contain slurs. Please pick a different nickname.",
+        'Blocked: restricted name. "CPU" is reserved for computer players. Please pick a different nickname.',
+    ],
+}
 
 
 def text_width(text):
@@ -120,6 +131,11 @@ def check(dialogs):
                 have = c["h"] // 8
                 if need > have:
                     problems.append(f"{name}: {c['id']} needs {need} lines, has room for {have}: '{label}'")
+            for text in RUNTIME_TEXTS.get((name, c["id"]), []):
+                need = wrapped_lines(text, c["w"])
+                have = c["h"] // 8
+                if need > have or "ELLIPSIS" in c["styles"]:
+                    problems.append(f"{name}: {c['id']} needs {need} lines, has room for {have}, for the run-time text '{text}'")
         for i, a in enumerate(ctrls):
             for b in ctrls[i + 1 :]:
                 if not overlap(a, b):

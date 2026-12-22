@@ -1,0 +1,4 @@
+# Hooked copy of GLideN64's GraphicsDrawer.cpp, written by apply_hook.ps1 on every build
+/generated/
+# The font the letter sheet is made from is downloaded by font/make_font_sheet.py, not committed
+/font/cache/

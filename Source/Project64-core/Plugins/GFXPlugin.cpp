@@ -21,6 +21,7 @@ CGfxPlugin::CGfxPlugin() :
     ViStatusChanged(nullptr),
     ViWidthChanged(nullptr),
     SoftReset(nullptr),
+    NetplayOverlay(nullptr),
     GetRomBrowserMenu(nullptr),
     OnRomBrowserMenuItem(nullptr)
 {
@@ -62,6 +63,9 @@ bool CGfxPlugin::LoadFunctions(void)
     // ROM browser
     LoadFunction(GetRomBrowserMenu);
     LoadFunction(OnRomBrowserMenuItem);
+
+    // Netplay high-score text (optional, stays null when the plugin has no such export)
+    LoadFunction(NetplayOverlay);
 
     // Make sure DLL had all needed functions
     if (ChangeWindow == nullptr)
@@ -527,6 +531,7 @@ void CGfxPlugin::UnloadPluginDetails(void)
     UpdateScreen = nullptr;
     ViStatusChanged = nullptr;
     ViWidthChanged = nullptr;
+    NetplayOverlay = nullptr;
     GetRomBrowserMenu = nullptr;
     OnRomBrowserMenuItem = nullptr;
     WriteTrace(TraceVideoPlugin, TraceDebug, "Done");

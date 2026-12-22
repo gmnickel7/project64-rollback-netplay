@@ -1769,6 +1769,12 @@ void CNetplayLoop::OnTickEnd()
         m_LastSnapshotTick = m_Tick;
         m_Snapshots += 1;
     }
+    if (!m_Ended)
+    {
+        // Re-run ticks too: what was seen on the timeline a rollback threw
+        // away is replaced before any of it can count
+        m_Machine.TickObserved(m_Tick);
+    }
 
     if (m_Tick < m_LiveTick)
     {
@@ -1862,6 +1868,13 @@ void CNetplayLoop::OnTickEnd()
     }
     HashConfirmedTicks();
     CompareHashes();
+    if (!m_Ended)
+    {
+        // No rollback is pending here (one would have returned above), so
+        // every tick up to the newest confirmed one last ran with its final
+        // inputs: the same ticks the desync check may hash
+        m_Machine.TicksConfirmed((std::min)(m_Inputs.Confirmed(), m_Tick));
+    }
 }
 
 // ---------------------------------------------------------------------------

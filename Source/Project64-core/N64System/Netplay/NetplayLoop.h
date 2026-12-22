@@ -74,6 +74,19 @@ public:
     {
         return LoadState(Data);
     }
+    // For code that reads the game's memory and must never act on a guess
+    // (the high scores). TickObserved: at the safe point of every tick the
+    // machine runs, live or re-run after a rollback, while the session is
+    // on; a re-run tick is observed again. TicksConfirmed: on live ticks,
+    // once any rollback is dealt with: every tick up to Tick has run with
+    // inputs that are final for every player and will not be re-run, so
+    // what was observed last for each of them stands for good.
+    virtual void TickObserved(uint64_t /*Tick*/)
+    {
+    }
+    virtual void TicksConfirmed(uint64_t /*Tick*/)
+    {
+    }
     // The emulator is shutting down: stop waiting
     virtual bool StopRequested() = 0;
     virtual void ShowStatus(const std::string & Text) = 0;

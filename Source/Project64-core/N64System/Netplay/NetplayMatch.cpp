@@ -8,8 +8,14 @@
 using namespace NetplayMatch;
 
 CMatchServer::CMatchServer() :
-    m_LastSweepUs(0)
+    m_LastSweepUs(0),
+    m_Scores(nullptr)
 {
+}
+
+void CMatchServer::SetScores(IMatchScores * Scores)
+{
+    m_Scores = Scores;
 }
 
 bool CMatchServer::Open(uint16_t Port)
@@ -245,6 +251,20 @@ void CMatchServer::Poll(int WaitMs)
     {
         Handle(From, Buffer, (size_t)Got, Now);
     }
+    if (m_Scores != nullptr)
+    {
+        std::vector<MATCH_SCORE_SEND> ToSend;
+        std::vector<std::string> Lines;
+        m_Scores->PollScores(ToSend, Lines);
+        for (size_t i = 0; i < ToSend.size(); i++)
+        {
+            Send(ToSend[i].To, ToSend[i].Packet);
+        }
+        for (size_t i = 0; i < Lines.size(); i++)
+        {
+            Log("", Lines[i]);
+        }
+    }
     if (Now - m_LastSweepUs >= 1000000)
     {
         m_LastSweepUs = Now;
@@ -304,6 +324,20 @@ void CMatchServer::Handle(const NetAddress & From, const uint8_t * Data, size_t 
             Log("", "refused a player whose game speaks server protocol " + std::to_string(PeerVersion) + " (this server: " + std::to_string((int)Version) + ")");
         }
         Refuse(From, "This game version doesn't match the connect-code server. Update the game.");
+        return;
+    }
+
+    if (Type == Pkt_Scores)
+    {
+        if (m_Scores != nullptr)
+        {
+            std::vector<uint8_t> Reply;
+            m_Scores->HandleScorePacket(From, Data, Size, Reply);
+            if (!Reply.empty())
+            {
+                Send(From, Reply);
+            }
+        }
         return;
     }
 
