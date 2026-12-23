@@ -18,6 +18,10 @@
 #include <Project64-core/N64System/Rollback/ResearchTrace.h>
 #include <Project64-core/N64System/Rollback/RollbackSyncTest.h>
 #include <Project64-core/N64System/SystemGlobals.h>
+#include <Project64-core/ProcessGuard.h>
+#ifdef _WIN32
+#include <excpt.h>
+#endif
 #include <float.h>
 #include <time.h>
 #if defined(ANDROID)
@@ -761,6 +765,21 @@ bool CN64System::SelectAndLoadFileImageIPL(Country country, bool combo)
     return true;
 }
 
+#ifdef _WIN32
+// A crash of the running game must end the program. Caught as an exception it
+// only showed a message, which full screen hides behind a frozen picture.
+static void RunOrCrash(void (*Run)())
+{
+    __try
+    {
+        Run();
+    }
+    __except (ProcessGuardCrash(_exception_info()))
+    {
+    }
+}
+#endif
+
 bool CN64System::EmulationStarting(CThread * thread)
 {
     WriteTrace(TraceN64System, TraceDebug, "Starting (hThread: %p ThreadId: %d)", thread, thread->ThreadID());
@@ -775,7 +794,11 @@ bool CN64System::EmulationStarting(CThread * thread)
         try
         {
             WriteTrace(TraceN64System, TraceDebug, "Game starting");
+#ifdef _WIN32
+            RunOrCrash([]() { g_BaseSystem->StartEmulation2(false); });
+#else
             g_BaseSystem->StartEmulation2(false);
+#endif
             WriteTrace(TraceN64System, TraceDebug, "Game done");
             // TODO: Add 64DD saving code?
             if (g_Disk != nullptr)

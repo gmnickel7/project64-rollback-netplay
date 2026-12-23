@@ -4,6 +4,8 @@
 #include "UserInterface/Netplay/NetplayUI.h"
 #include "UserInterface/WelcomeScreen.h"
 #include <Project64-core/AppInit.h>
+#include <Project64-core/N64System/Netplay/NetplaySession.h>
+#include <Project64-core/ProcessGuard.h>
 
 // Starts this program again with no game, so it opens the netplay start
 // screen. The new copy waits for this one to exit first (AppInit), so it
@@ -26,14 +28,50 @@ static void RelaunchToStartScreen()
     }
 }
 
+// PJ64_EXIT_TEST=crash, abort, hang or leftover: fails on purpose, for
+// Source/Script/test_process_exit.ps1
+static bool ExitTest(const char * Kind)
+{
+    const char * Value = getenv("PJ64_EXIT_TEST");
+    return Value != nullptr && strcmp(Value, Kind) == 0;
+}
+
+static DWORD WINAPI ExitTestThread(LPVOID)
+{
+    Sleep(3000);
+    if (ExitTest("abort"))
+    {
+        abort();
+    }
+    *(volatile int *)nullptr = 0;
+    return 0;
+}
+
 int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /*lpszArgs*/, int /*nWinMode*/)
 {
     // An online match ended (its window closed): back to the start screen
     bool BackToStartScreen = false;
+    if (ExitTest("leftover"))
+    {
+        Sleep(INFINITE); // like an older version stuck with no window
+    }
+    ProcessGuardStart();
     try
     {
         CoInitialize(nullptr);
         AppInit(&Notify(), CPath(CPath::MODULE_DIRECTORY), __argc, __argv);
+        ProcessGuardSetLog(CPath(g_Settings->LoadStringVal(Directory_Log).c_str(), "netplay-events.log"));
+        if (!NetplayAutoMode().empty())
+        {
+            // An unattended test copy whose launcher is gone closes itself
+            const char * MaxSeconds = getenv("PJ64_NETPLAY_MAX_SECONDS");
+            int Seconds = MaxSeconds != nullptr ? atoi(MaxSeconds) : 0;
+            ProcessGuardCloseWithin(Seconds > 0 ? Seconds : 2 * 60 * 60, "unattended test copy, ran too long");
+        }
+        if (ExitTest("crash") || ExitTest("abort"))
+        {
+            CloseHandle(CreateThread(nullptr, 0, ExitTestThread, nullptr, 0, nullptr));
+        }
         // Rollback N64: a folder it can't write to (often: started from
         // inside the zip) loses settings, nickname and logs. Say so before
         // anything else, then stop.
@@ -41,9 +79,10 @@ int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /
         if (!FolderProblem.empty() && NetplayAutoMode().empty())
         {
             MessageBoxW(nullptr, stdstr(FolderProblem).ToUTF16().c_str(), L"Rollback N64", MB_OK | MB_ICONWARNING);
+            ProcessGuardEndWithin(30, "closing got stuck");
             AppCleanup();
             CoUninitialize();
-            return 0;
+            ProcessGuardExit(0);
         }
         if (!g_Lang->IsLanguageLoaded())
         {
@@ -59,6 +98,7 @@ int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /
         g_Debugger = &Debugger;
         g_Plugins->SetRenderWindows(&MainWindow, &HiddenWindow);
         Notify().SetMainWindow(&MainWindow);
+        ProcessGuardSetMainWindow(MainWindow.GetWindowHandle());
         bool isROMLoaded = false;
 
         if (g_DebugSettings.haveDebugger)
@@ -152,13 +192,22 @@ int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /
     catch (...)
     {
         WriteTrace(TraceUserInterface, TraceError, "Exception caught (File: \"%s\" Line: %d)", __FILE__, __LINE__);
+        // The message may be behind other windows, so it does not wait forever
+        ProcessGuardEndWithin(30, "an error message was not answered");
         MessageBox(nullptr, stdstr_f("Exception caught\nFile: %s\nLine: %d", __FILE__, __LINE__).ToUTF16().c_str(), L"Exception", MB_OK);
     }
+    // Says goodbye to the other players if a game never took the session over
+    CNetplaySession::SetActive(std::shared_ptr<CNetplaySession>());
     AppCleanup();
     CoUninitialize();
+    if (ExitTest("hang"))
+    {
+        Sleep(INFINITE);
+    }
     if (BackToStartScreen)
     {
         RelaunchToStartScreen();
     }
-    return true;
+    ProcessGuardExit(0);
+    return 0;
 }

@@ -38,6 +38,64 @@ uint32_t pjutil::AtomicExchange(uint32_t * Target, uint32_t Value)
 }
 
 #ifdef _WIN32
+namespace
+{
+struct WindowSearch
+{
+    DWORD ProcessId;
+    bool Found;
+};
+}
+
+static BOOL CALLBACK FindVisibleWindow(HWND Window, LPARAM Param)
+{
+    WindowSearch * Search = (WindowSearch *)Param;
+    DWORD ProcessId = 0;
+    GetWindowThreadProcessId(Window, &ProcessId);
+    if (ProcessId == Search->ProcessId && IsWindowVisible(Window))
+    {
+        Search->Found = true;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+// A copy with no window is a leftover (stuck while closing), unless it is in
+// another user's session, whose windows can't be seen from here
+static bool HasNoWindow(DWORD ProcessId)
+{
+    DWORD Session = 0, OwnSession = 0;
+    if (!ProcessIdToSessionId(ProcessId, &Session) || !ProcessIdToSessionId(GetCurrentProcessId(), &OwnSession) || Session != OwnSession)
+    {
+        return false;
+    }
+    WindowSearch Search = {ProcessId, false};
+    EnumWindows(FindVisibleWindow, (LPARAM)&Search);
+    return !Search.Found;
+}
+
+// Ends a leftover copy without asking. One that is only just closing or
+// starting gets a few seconds first. True if the process is gone.
+static bool EndLeftover(DWORD ProcessId)
+{
+    if (!HasNoWindow(ProcessId))
+    {
+        return false;
+    }
+    HANDLE Process = OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, FALSE, ProcessId);
+    if (Process == nullptr)
+    {
+        return false;
+    }
+    bool Gone = WaitForSingleObject(Process, 5 * 1000) == WAIT_OBJECT_0;
+    if (!Gone && HasNoWindow(ProcessId) && TerminateProcess(Process, 1))
+    {
+        Gone = WaitForSingleObject(Process, 30 * 1000) == WAIT_OBJECT_0;
+    }
+    CloseHandle(Process);
+    return Gone;
+}
+
 bool pjutil::TerminatedExistingExe()
 {
     bool bTerminated = false;
@@ -60,6 +118,11 @@ bool pjutil::TerminatedExistingExe()
                 if (_wcsicmp(lppe.szExeFile, ModuleName.ToUTF16().c_str()) != 0 ||
                     lppe.th32ProcessID == pid)
                 {
+                    continue;
+                }
+                if (EndLeftover(lppe.th32ProcessID))
+                {
+                    bTerminated = true;
                     continue;
                 }
                 if (!AskedUser)

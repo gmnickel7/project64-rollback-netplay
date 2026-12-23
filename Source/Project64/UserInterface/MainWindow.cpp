@@ -4,6 +4,7 @@
 #include "RomInformation.h"
 #include <Project64-core/N64System/Enhancement/Enhancements.h>
 #include <Project64-core/N64System/N64Disk.h>
+#include <Project64-core/ProcessGuard.h>
 #include <Project64-core/Settings/SettingType/SettingsType-Application.h>
 #include <Project64/UserInterface/Debugger/DebuggerUI.h>
 #include <Project64/UserInterface/Netplay/NetplayGames.h>
@@ -1243,6 +1244,12 @@ LRESULT CALLBACK CMainGui::MainGui_Proc(HWND hWnd, DWORD uMsg, WPARAM wParam, LP
                 Notify().WindowMode();
             }
             _this->m_hMainWindow = nullptr;
+            if (_this->m_bMainWindow)
+            {
+                // Nothing on screen from here on, so closing must finish.
+                // Stopping the game may take 20 seconds of this.
+                ProcessGuardEndWithin(30, "closing got stuck");
+            }
             WriteTrace(TraceUserInterface, TraceDebug, "WM_DESTROY - 1");
             if (_this->m_bMainWindow)
             {
