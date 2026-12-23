@@ -27,7 +27,7 @@ index 9d6ba51..da6cd54 100644
 +	// Project64 netplay: upstream writes a marker (2, 6, 4, 3, then zeros) to
 +	// the start of an auxiliary buffer in RDRAM here. Whether it gets here
 +	// depends on this plugin's own list of buffers, which one PC can lose (its
-+	// window was resized or switched to full screen) while the others keep
++	// window was switched to or from full screen) while the others keep
 +	// theirs: the game's memory then differs and the match desyncs. Compare
 +	// against a private copy instead, as for the main buffers.
  	m_RdramCopy.resize(dataSize);
