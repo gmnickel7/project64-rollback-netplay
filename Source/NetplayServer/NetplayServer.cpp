@@ -14,6 +14,8 @@
 #include "NetplayMatch.h"
 #ifndef _WIN32
 #include "NetplayScoreServer.h"
+#include <errno.h>
+#include <unistd.h>
 #endif
 #include <signal.h>
 #include <stdio.h>
@@ -85,10 +87,24 @@ int main(int argc, char ** argv)
         return 2;
     }
 #else
+    // The data folder becomes the working folder, and the leaderboard's
+    // files are opened by their fixed names inside it. So nothing typed on
+    // the command line ever becomes part of a file name.
+    const char * Folder = CheckDir != nullptr ? CheckDir : DataDir;
+    if (Folder != nullptr && chdir(Folder) != 0)
+    {
+        fprintf(stderr, "Could not enter the data folder %s: %s\n", Folder, strerror(errno));
+        if (CheckDir != nullptr)
+        {
+            return 1;
+        }
+        // Matchmaking still runs; the leaderboard stays off
+        DataDir = nullptr;
+    }
     if (CheckDir != nullptr)
     {
         std::string Summary;
-        int Result = NetplayScores::CheckScores(CheckDir, Summary);
+        int Result = NetplayScores::CheckScores(".", Summary);
         fputs(Summary.c_str(), Result == 0 ? stdout : stderr);
         return Result;
     }
@@ -110,7 +126,7 @@ int main(int argc, char ** argv)
         Scores.SetPortsAreHomesForTest(PortsAreHomes);
         // A leaderboard that can't start never stops matchmaking; the
         // reason is in the log lines printed below
-        bool On = Scores.Open(DataDir);
+        bool On = Scores.Open(".");
         Server.SetScores(&Scores);
         printf("Leaderboard %s (data folder %s)\n", On ? "on" : "NOT on", DataDir);
         if (PortsAreHomes)
