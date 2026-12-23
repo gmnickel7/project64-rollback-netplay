@@ -352,4 +352,8 @@ copy /y "$(ProjectDir)Source\ini\GLideN64.custom.ini" "$(SolutionDir)Plugin\$(Pl
   <ItemGroup>
     <ResourceCompile Include="Source\src\GLideN64.rc" />
   </ItemGroup>
+  <!-- Netplay changes to the plugin, kept as patches because Source is a submodule -->
+  <Target Name="ApplyNetplayPatches" BeforeTargets="PreBuildEvent;ClCompile">
+    <Exec Command="call &quot;$(ProjectDir)apply_patches.cmd&quot;" />
+  </Target>
 </Project>
