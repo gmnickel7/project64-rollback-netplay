@@ -975,6 +975,19 @@ static void TestJournalStore()
         WriteFile(Path, Damaged + "R seq=9 half");
         CHECK(!Store.Open(Dir) && Store.State() == CScoreStore::State_ReadOnly && ReadFile(Path) == Damaged + "R seq=9 half");
     }
+    // Two damaged whole lines at the end are damage, not a cut-off tail:
+    // players were told those results are saved, so nothing is trimmed
+    {
+        std::string Damaged = Good;
+        size_t Last = Damaged.rfind("\nR ");
+        size_t Before = Damaged.rfind("\nR ", Last - 1);
+        CHECK(Last != std::string::npos && Before != std::string::npos);
+        Damaged[Last + 8] ^= 1;
+        Damaged[Before + 8] ^= 1;
+        WriteFile(Path, Damaged);
+        CScoreStore Store;
+        CHECK(!Store.Open(Dir) && Store.State() == CScoreStore::State_ReadOnly && ReadFile(Path) == Damaged);
+    }
     WriteFile(Path, Good);
 
     // A file from a newer build: unknown keys and record kinds are kept and skipped

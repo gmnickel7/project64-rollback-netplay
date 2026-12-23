@@ -58,15 +58,17 @@ private:
         CScoreClient::REPORT_STATE Last;
     };
 
+    void StopLocked(); // m_StartLock held
     void Run();
     void Watch(); // m_Lock held
 
-    std::mutex m_Lock;
+    std::mutex m_StartLock; // held for the whole of Start and Stop
+    std::mutex m_Lock;      // the client and everything below
     CScoreClient m_Client;
     NetAddress m_Server;
     std::thread m_Thread;
     std::atomic<bool> m_Stop;
-    bool m_Running;
+    std::atomic<bool> m_Running;
     std::vector<WATCH> m_Watched;
     std::vector<std::string> m_Log;
     CScoreClient::BOARDS_STATE m_LastBoardsState;

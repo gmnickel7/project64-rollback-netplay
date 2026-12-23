@@ -41,7 +41,7 @@ bool CBoardSet::Apply(const STORED_RESULT & Result, const MODERATION & Moderatio
         // Human and connected only; the name is checked with this build's
         // filter every time, so a word added later hides old entries
         if (!Player.Human || (Result.HumanMask & Result.ConnectedMask & (1 << Player.Port)) == 0 || !NameAllowed(Player.Name) ||
-            !ScorePossible(*Info, Player.Score) || Moderation.IsVoid(Result.Seq, Player.Port, Player.Source))
+            !ScorePossible(*Info, Player.Score) || Result.RoundTicks < Info->ShortestRound || Moderation.IsVoid(Result.Seq, Player.Port, Player.Source))
         {
             continue;
         }
@@ -361,7 +361,7 @@ bool CScoreServer::TicketValid(const TICKET & Ticket, uint32_t Home, uint64_t No
     // Nothing is kept per ticket: it is worked out again from the key, so
     // tickets still verify after a restart
     uint64_t NowSeconds = Now / 1000;
-    if (Ticket.Time > NowSeconds + 5 || NowSeconds - Ticket.Time > TicketValidSeconds)
+    if (Ticket.Time > NowSeconds + 5 || (Ticket.Time <= NowSeconds && NowSeconds - Ticket.Time > TicketValidSeconds))
     {
         return false; // from the future (the clock was set back) or run out
     }
@@ -437,19 +437,21 @@ void CScoreServer::HandleScorePacket(const NetAddress & From, const uint8_t * Da
         {
             return;
         }
-        RATES * Rates = RatesFor(Home);
-        if (Rates == nullptr)
+        // A flood of made-up sender addresses can fill the table. A new
+        // address is then answered without being counted (the answer is
+        // smaller than the request, so nothing is gained by asking), rather
+        // than locking every new player out.
+        RATE Uncounted;
+        std::map<uint32_t, RATE>::iterator Known = m_TicketRates.find(Home);
+        RATE * TicketRate = Known != m_TicketRates.end() ? &Known->second : (m_TicketRates.size() < MaxScoreAddresses ? &m_TicketRates[Home] : &Uncounted);
+        if (!Allow(*TicketRate, TicketsPerMinute, 60000, Now))
         {
-            return;
-        }
-        if (!Allow(Rates->Tickets, TicketsPerMinute, 60000, Now))
-        {
-            if (Rates->Tickets.Count == TicketsPerMinute + 1)
+            if (TicketRate->Count == TicketsPerMinute + 1)
             {
                 m_Log.push_back("leaderboard: too many ticket requests from source " + (HasKey ? Hex32(ScrambleHome(Home)) : std::string("?")) + "; refused for a minute");
             }
             // Answered a few times so the app backs off, then silence
-            if (Rates->Tickets.Count <= TicketsPerMinute + 5)
+            if (TicketRate->Count <= TicketsPerMinute + 5)
             {
                 EncodeTicket(Reply, Reason_Busy, TICKET());
             }
@@ -557,6 +559,12 @@ void CScoreServer::RefusePending(PENDING & Pending, uint8_t Reason, uint64_t Now
     Pending.Reason = Reason;
     // Kept as long as an app keeps re-sending, so every player hears why
     Pending.ExpireMs = Now + AgreementMs;
+    if ((Reason == Reason_Conflict || Reason == Reason_SameAddress || Reason == Reason_Silent) && m_Dead.size() < MaxDead)
+    {
+        // Discarded for good: the same match and tick can't be tried again
+        // with other numbers once this refusal is forgotten
+        m_Dead[ResultKey(Pending.Report.MatchId, Pending.Report.ScoreTick)] = std::make_pair(Now + (uint64_t)DeadMs, Reason);
+    }
 }
 
 void CScoreServer::HandleReport(const NetAddress & From, uint32_t Home, uint32_t Nonce, const REPORT & Report, uint64_t Now, REPORT_ANSWER & Answer)
@@ -581,6 +589,12 @@ void CScoreServer::HandleReport(const NetAddress & From, uint32_t Home, uint32_t
     {
         // Stored already: a repeat or a replay changes nothing
         FillSaved(Answer, Seen->second.first, Seen->second.second);
+        return;
+    }
+    std::map<std::string, std::pair<uint64_t, uint8_t>>::const_iterator Dead = m_Dead.find(Key);
+    if (Dead != m_Dead.end() && Now < Dead->second.first)
+    {
+        Answer.Reason = Dead->second.second;
         return;
     }
     if (m_Store.State() != CScoreStore::State_On)
@@ -783,10 +797,18 @@ void CScoreServer::Sweep(uint64_t Now)
         RefusePending(Pending, Reason_Silent, Now);
         ++i;
     }
+    for (std::map<uint32_t, RATE>::iterator i = m_TicketRates.begin(); i != m_TicketRates.end();)
+    {
+        i = Now - i->second.WindowStartMs > 60000 ? m_TicketRates.erase(i) : ++i;
+    }
+    for (std::map<std::string, std::pair<uint64_t, uint8_t>>::iterator i = m_Dead.begin(); i != m_Dead.end();)
+    {
+        i = Now >= i->second.first ? m_Dead.erase(i) : ++i;
+    }
     for (std::map<uint32_t, RATES>::iterator i = m_Rates.begin(); i != m_Rates.end();)
     {
         const RATES & Rates = i->second;
-        bool Quiet = Now - Rates.Tickets.WindowStartMs > 60000 && Now - Rates.Reports.WindowStartMs > 60000 && Now - Rates.Boards.WindowStartMs > 60000 &&
+        bool Quiet = Now - Rates.Reports.WindowStartMs > 60000 && Now - Rates.Boards.WindowStartMs > 60000 &&
                      Now - Rates.Stored.WindowStartMs > 3600000;
         i = Quiet ? m_Rates.erase(i) : ++i;
     }

@@ -126,7 +126,12 @@ private:
     void OnScoreResult(const NetplayScores::RESULT & Result);
     // Results read from the game that wait for the state check after their
     // tick before they are reported to the leaderboard
-    std::vector<NetplayScores::RESULT> m_ScoreResults;
+    struct SCORE_RESULT
+    {
+        NetplayScores::RESULT Result;
+        uint8_t Connected; // who was in the game when the result became final
+    };
+    std::vector<SCORE_RESULT> m_ScoreResults;
     uint32_t m_ScoreBoardsSerial; // the leaderboard copy last handed to m_HighScores
     bool m_ScoreServer;           // the leaderboard service is running for this match
     uint8_t m_ScoreMatchId[32];

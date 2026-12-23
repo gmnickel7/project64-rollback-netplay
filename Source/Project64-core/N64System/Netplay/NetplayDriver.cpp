@@ -451,7 +451,8 @@ void CNetplayDriver::PumpScoreServer()
     // can tell that the reports come from games that agree
     for (size_t i = 0; i < m_ScoreResults.size();)
     {
-        const NetplayScores::RESULT & Result = m_ScoreResults[i];
+        const NetplayScores::RESULT & Result = m_ScoreResults[i].Result;
+        uint8_t ResultConnected = m_ScoreResults[i].Connected;
         uint64_t HashTick = 0, Hash = 0;
         if (!m_Loop->HashAtOrAfter(Result.ScoreTick, HashTick, Hash))
         {
@@ -470,12 +471,12 @@ void CNetplayDriver::PumpScoreServer()
         memcpy(Report.MatchId, m_ScoreMatchId, sizeof(Report.MatchId));
         Report.CheckTick = (uint32_t)HashTick;
         Report.CheckHash = Hash;
-        Report.ConnectedMask = Connected;
+        Report.ConnectedMask = ResultConnected;
         Report.AppVersion = (uint32_t)CNetplayLink::ProtocolVersion;
         Report.Rom = m_ScoreRom;
         for (int Port = 0; Port < 4; Port++)
         {
-            Report.Name[Port] = (Connected & (1u << Port)) != 0 ? Names[Port] : std::string();
+            Report.Name[Port] = (ResultConnected & (1u << Port)) != 0 ? Names[Port] : std::string();
         }
         Report.OwnPort = (uint8_t)m_Session->LocalPort();
         Service.Submit(Report);
@@ -494,9 +495,16 @@ void CNetplayDriver::OnScoreResult(const NetplayScores::RESULT & Result)
     // Each finished scored minigame arrives here once, on the emulation
     // thread, on a tick whose inputs are final. It is already in the match
     // log as a "score-latch" row.
+    // Who is in the game is noted now, not when the report goes out a
+    // moment later, so the players' reports agree as far as they can. (A
+    // player dropping in the same instant as a result can still make the
+    // reports differ; the server then discards that one result.)
     if (m_ScoreServer)
     {
-        m_ScoreResults.push_back(Result);
+        SCORE_RESULT Entry;
+        Entry.Result = Result;
+        Entry.Connected = m_Loop->ConnectedMask();
+        m_ScoreResults.push_back(Entry);
     }
 }
 

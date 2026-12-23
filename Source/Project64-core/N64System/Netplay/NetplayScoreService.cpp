@@ -35,6 +35,9 @@ CNetplayScoreService & CNetplayScoreService::Instance()
 
 bool CNetplayScoreService::Start(const NetAddress & Server)
 {
+    // The lobby (window thread) and the game (emulation thread) may both
+    // call this: one at a time
+    std::lock_guard<std::mutex> StartGuard(m_StartLock);
     {
         std::lock_guard<std::mutex> Guard(m_Lock);
         if (m_Running && m_Server.Ip == Server.Ip && m_Server.Port == Server.Port)
@@ -42,7 +45,7 @@ bool CNetplayScoreService::Start(const NetAddress & Server)
             return true;
         }
     }
-    Stop();
+    StopLocked();
     std::lock_guard<std::mutex> Guard(m_Lock);
     if (!m_Client.Open(Server))
     {
@@ -60,6 +63,12 @@ bool CNetplayScoreService::Start(const NetAddress & Server)
 }
 
 void CNetplayScoreService::Stop()
+{
+    std::lock_guard<std::mutex> StartGuard(m_StartLock);
+    StopLocked();
+}
+
+void CNetplayScoreService::StopLocked()
 {
     m_Stop = true;
     if (m_Thread.joinable())

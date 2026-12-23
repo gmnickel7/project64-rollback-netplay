@@ -46,6 +46,8 @@ enum
     MaxPendingPerAddress = 16,
     AgreementMs = 600000, // how long the other players have to report
     MaxScoreAddresses = 65536,
+    DeadMs = 86400000, // how long a discarded result stays discarded
+    MaxDead = 65536,
 };
 
 // The boards worked out from stored results and the moderation file
@@ -166,6 +168,15 @@ private:
     std::map<std::string, PENDING> m_Pending;
     std::map<uint64_t, std::string> m_Writing; // seq to key
     std::map<uint32_t, RATES> m_Rates;
+    // Ticket requests are counted apart from the rest: they come before an
+    // address has proved itself, so made-up sender addresses can fill this
+    // table but never the one above (which only takes addresses that
+    // showed a valid ticket)
+    std::map<uint32_t, RATE> m_TicketRates;
+    // Results that were discarded (conflict, one address, a silent player)
+    // stay discarded for a day, also after the refusal itself is forgotten:
+    // key, {forget at, reason}
+    std::map<std::string, std::pair<uint64_t, uint8_t>> m_Dead;
     std::vector<std::string> m_Log;
     uint64_t m_LastSweepMs;
     uint64_t m_TestClockMs;

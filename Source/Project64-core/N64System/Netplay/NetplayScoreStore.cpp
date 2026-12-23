@@ -546,10 +546,11 @@ void ReadJournal(const std::string & Path, JOURNAL_READ & Out)
         Out.Readable = true;
         return;
     }
-    if (!GoodAfterBad)
+    if (!GoodAfterBad && BadLines == 1)
     {
-        // Damage only at the very end: what a crash in the middle of a
-        // write leaves behind. Everything from there on is the cut-off tail.
+        // Only the very last line is damaged: what a crash in the middle
+        // of a write leaves behind. It is the cut-off tail. (More than one
+        // bad line is real damage: results players were told are saved.)
         Out.Readable = true;
         Out.GoodBytes = FirstBadAt;
         Out.CutTail = Text.substr(FirstBadAt);
@@ -668,19 +669,23 @@ bool CScoreStore::LoadKey()
     {
         m_Key[i] = (uint8_t)Random();
     }
-    int Fd = open(Path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+    // Written under another name and renamed, so a crash half way can't
+    // leave an empty key file that every later start would trip over
+    std::string Temp = Path + ".new";
+    unlink(Temp.c_str());
+    int Fd = open(Temp.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
     std::string Line = CNetSha256::Hex(m_Key, KeySize) + "\n";
-    if (Fd < 0 || !WriteAll(Fd, Line.data(), Line.size()) || fsync(Fd) != 0)
+    bool Written = Fd >= 0 && WriteAll(Fd, Line.data(), Line.size()) && fsync(Fd) == 0;
+    if (Fd >= 0)
+    {
+        close(Fd);
+    }
+    if (!Written || rename(Temp.c_str(), Path.c_str()) != 0)
     {
         m_Problem = "ticket.key can't be written (" + std::string(strerror(errno)) + ")";
-        if (Fd >= 0)
-        {
-            close(Fd);
-            unlink(Path.c_str());
-        }
+        unlink(Temp.c_str());
         return false;
     }
-    close(Fd);
     SyncFolder(m_Dir);
     m_Log.push_back("leaderboard: made a new ticket.key");
     return true;
