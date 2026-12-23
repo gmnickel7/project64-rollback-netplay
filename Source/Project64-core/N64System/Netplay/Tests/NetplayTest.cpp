@@ -1168,7 +1168,8 @@ struct SIDE
     int HitchMs;
     uint64_t QuitTick; // this player goes away at this tick (0: stays)
     int QuitKind;      // 1 leaves properly, 2 the PC dies (silence), 3 the game hangs (link alive),
-                       // 4 internet gone for 3 s (plays on), 5 gone for 6.5 s (dropped)
+                       // 4 internet gone for 3 s (plays on), 5 gone for 6.5 s (dropped),
+                       // 6 PC or internet too slow: the host must drop it (after QuitTick)
     uint64_t Reached;
     uint64_t Stalls;
     uint64_t RollbackTicks;
@@ -1182,6 +1183,7 @@ struct SIDE
     uint64_t RollbackCount;
     uint64_t Fills, CatchUps; // host fills for a frozen joiner; times this joiner caught up
     uint64_t Backs;           // times this joiner was told a dropped player plays again
+    uint64_t HitchTo = 0;     // hangs only up to this tick (0: for the whole game)
 };
 
 static void PlaySide(SIDE * Side)
@@ -1221,12 +1223,12 @@ static void PlaySide(SIDE * Side)
     {
         Side->Machine->RunOneTick();
         uint64_t Live = Loop.LiveTick();
-        if (Side->HitchEvery != 0 && Live != LastHitch && Live % Side->HitchEvery == Side->HitchEvery / 2)
+        if (Side->HitchEvery != 0 && (Side->HitchTo == 0 || Live < Side->HitchTo) && Live != LastHitch && Live % Side->HitchEvery == Side->HitchEvery / 2)
         {
             LastHitch = Live;
             std::this_thread::sleep_for(std::chrono::milliseconds(Side->HitchMs));
         }
-        if (Side->QuitTick != 0 && Side->QuitKind >= 4)
+        if (Side->QuitTick != 0 && (Side->QuitKind == 4 || Side->QuitKind == 5))
         {
             // Blackout: the game keeps running, nothing gets in or out
             if (MuteEndUs == 0 && Live >= Side->QuitTick)
@@ -1236,7 +1238,7 @@ static void PlaySide(SIDE * Side)
                 UnmuteAtUs = CNetplayLink::NowUs() + (Side->QuitKind == 4 ? 3000000.0 : 6500000.0);
             }
         }
-        else if (Side->QuitTick != 0 && Live >= Side->QuitTick && Loop.Tick() == Live)
+        else if (Side->QuitTick != 0 && Side->QuitKind < 4 && Live >= Side->QuitTick && Loop.Tick() == Live)
         {
             Quit = true;
             if (Side->QuitKind == 1)
@@ -1591,6 +1593,7 @@ struct ChaosPlayer
     int HitchMs;
     uint64_t QuitTick;
     int QuitKind;
+    uint64_t HitchTo;
 };
 
 struct ChaosCase
@@ -1648,9 +1651,10 @@ static void RunChaos(const ChaosCase & Case)
         }
         SIDE Side = {Machines[p].get(), p == 0 ? g.Host : g.Joiners[p - 1], c.Ticks, c.Paced, p == 0 ? nullptr : &Save, true, 0, 0, 0, cp.HitchEvery, cp.HitchMs, cp.QuitTick, cp.QuitKind, 0, 0, 0, &Done, 0, 0, 0, 0, 0};
         Sides[p] = Side;
+        Sides[p].HitchTo = cp.HitchTo;
         printf("  %-4s  lag %.0f+%.0f ms, loss %.0f%%, hiccup %.0f s/%.0f/%.0f ms, style %d, hitch %d ms every %llu%s\n", Names[p], cp.LagMs, cp.JitterMs, cp.LossPercent, cp.EverySec,
                cp.HoldMs, cp.DropMs, cp.Style, cp.HitchMs, (unsigned long long)cp.HitchEvery,
-               cp.QuitTick == 0 ? "" : (cp.QuitKind == 1 ? ", leaves" : (cp.QuitKind == 2 ? ", PC dies" : (cp.QuitKind == 3 ? ", game hangs" : (cp.QuitKind == 4 ? ", internet gone 3 s" : ", internet gone 6.5 s")))));
+               cp.QuitTick == 0 ? "" : (cp.QuitKind == 1 ? ", leaves" : (cp.QuitKind == 2 ? ", PC dies" : (cp.QuitKind == 3 ? ", game hangs" : (cp.QuitKind == 4 ? ", internet gone 3 s" : (cp.QuitKind == 5 ? ", internet gone 6.5 s" : ", too slow"))))));
     }
     for (int p = 0; p < c.Players; p++)
     {
@@ -1721,6 +1725,11 @@ static void RunChaos(const ChaosCase & Case)
         if (!Machines[p]->m_EndText.empty())
         {
             printf("  %s ended at tick %llu: %s\n", Names[p], (unsigned long long)Sides[p].Reached, Machines[p]->m_EndText.c_str());
+        }
+        if (c.P[p].QuitKind == 6)
+        {
+            CHECK(Machines[p]->m_EndText.find("PC or internet was too slow") != std::string::npos);
+            CHECK(Sides[p].Reached >= c.P[p].QuitTick && Sides[p].Reached < c.Ticks - 300);
         }
         if (Gone[p])
         {
@@ -1836,6 +1845,11 @@ static void TestChaos(bool Long, const char * Only = getenv("NETPLAY_TEST_ONLY")
     const ChaosPlayer Wiggler = {0, 15, 5, 0, 0, 0, 4, 0, 0, 0, 0};
     // The game freezes 2 s once (tick 800), as a real PC did in a 4-player session
     const ChaosPlayer Freezer = {30, 3, 0, 0, 0, 0, 0, 1600, 2000, 0, 0};
+    // Too slow for the whole game or for a few seconds only, and a link that
+    // delays everything by most of a second (a real session, 860 ms ping)
+    const ChaosPlayer TooSlow = {30, 3, 0, 0, 0, 0, 0, 4, 100, 600, 6, 0};
+    const ChaosPlayer SlowForABit = {30, 3, 0, 0, 0, 0, 0, 4, 100, 0, 0, 850};
+    const ChaosPlayer SlowLink = {800, 30, 0, 0, 0, 0, 0, 0, 0, 600, 6, 0};
     const ChaosPlayer Home = {30, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     uint64_t n = Long ? 6 : 1;
     const ChaosCase Cases[] = {
@@ -1858,6 +1872,9 @@ static void TestChaos(bool Long, const char * Only = getenv("NETPLAY_TEST_ONLY")
         {"a joiner's PC dies while the host's own link is bad", 4, 5, 2500, false, {BadHost, DiesQuiet, Wiggler, SlowPc}, 0},
         // The host fills in the frozen joiner's inputs: the others pause well
         // under the 2 s, and the frozen game catches up afterwards
+        {"real time: too slow, a joiner's PC, dropped", 4, 0, 2400, true, {Home, TooSlow, Home, Home}, 0},
+        {"real time: too slow, a joiner's internet, dropped", 4, 0, 2400, true, {Home, SlowLink, Home, Home}, 0},
+        {"real time: too slow for a few seconds only, stays", 4, 0, 2400, true, {Home, SlowForABit, Home, Home}, 0},
         {"real time: a joiner's PC freezes for 2 s", 4, 2, 1500, true, {Home, Home, Freezer, Home}, 0, 900},
         {"real time: a joiner's PC freezes for 2 s, three players", 3, 2, 1500, true, {Home, Freezer, Home}, 0, 900},
     };
