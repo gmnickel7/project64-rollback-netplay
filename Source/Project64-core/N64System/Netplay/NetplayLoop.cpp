@@ -28,6 +28,15 @@ const uint64_t DroppedFillAhead = 30; // ticks of a dropped player's blank input
 // then the host gives it blank inputs and the others play on. A short wait
 // covers ordinary internet hiccups (the joiner's own presses then count).
 const double FillAfterMs = 300;
+// 3-4 players: a joiner whose PC is too slow, or whose inputs arrive too
+// late, holds everyone up again and again, a little each time. A second
+// counts as slow when that joiner alone held the game up for this share of
+// it; good seconds count back down. At this many it is dropped, and can
+// rejoin.
+const double SlowShare = 0.15;
+const double SlowDropSeconds = 10;
+const uint64_t SlowGraceTicks = 600; // not while the game is still starting
+const double SlowHostGapMs = 250;    // longer between two looks: the host's own PC stopped
 
 // Ticks between desync checks. PJ64_NETPLAY_HASH_EVERY=1..30 (every player
 // the same) checks more often, to find the first tick two games differ at.
@@ -662,6 +671,69 @@ void CNetplayLoop::FillDropped()
     }
 }
 
+// Host, 3-4 players, on every tick and while waiting for inputs: finds the
+// joiner who keeps holding the game up and drops it (SlowDropSeconds)
+void CNetplayLoop::WatchSlowPlayers(bool Waiting)
+{
+    if (!m_HostFills || !m_Session->IsHost() || m_Unpaced || m_Ended || !m_HeardInputs || m_LiveTick < m_BootScriptEnd + SlowGraceTicks)
+    {
+        return;
+    }
+    double Now = CNetplayLink::NowUs();
+    double Passed = Now - m_SlowMarkUs;
+    m_SlowMarkUs = Now;
+    if (Passed > SlowHostGapMs * 1000.0)
+    {
+        return; // the first call, or the host's own PC stopped: nobody else's fault
+    }
+    size_t Blocking = m_Peers.size();
+    int Blockers = 0;
+    for (size_t i = 0; Waiting && i < m_Peers.size(); i++)
+    {
+        if (!m_Peers[i].Dropped && !m_Peers[i].Filling && m_Tick > m_Inputs.RemoteConfirmed(m_Session->PeerPort(i)) + m_MaxRollback)
+        {
+            Blocking = i;
+            Blockers += 1;
+        }
+    }
+    m_SlowWindowUs += Passed;
+    for (size_t i = 0; i < m_Peers.size(); i++)
+    {
+        PEER & Peer = m_Peers[i];
+        bool Holding = (Blockers == 1 && i == Blocking) || (Peer.Filling && !Peer.Rejoining);
+        if (!Peer.Dropped && Holding)
+        {
+            Peer.HeldUs += Passed;
+        }
+    }
+    if (m_SlowWindowUs < 1000000)
+    {
+        return;
+    }
+    double Seconds = m_SlowWindowUs / 1000000.0;
+    for (size_t i = 0; i < m_Peers.size(); i++)
+    {
+        PEER & Peer = m_Peers[i];
+        bool Slow = Peer.HeldUs >= m_SlowWindowUs * SlowShare;
+        Peer.SlowSeconds = Slow ? Peer.SlowSeconds + Seconds : (std::max)(0.0, Peer.SlowSeconds - Seconds);
+        Peer.HeldUs = 0;
+    }
+    m_SlowWindowUs = 0;
+    for (size_t i = 0; i < m_Peers.size(); i++)
+    {
+        if (m_Peers[i].SlowSeconds >= SlowDropSeconds && CanDrop(i))
+        {
+            std::string Name = m_Session->PlayerName(m_Session->PeerPort(i));
+            m_Peers[i].Filling = false;
+            DropPeer(i, Format("held the game up for %.0f seconds, ping %.0f ms", m_Peers[i].SlowSeconds, m_Session->PeerLink(i).RttMs()),
+                     "the game went on without you: your PC or internet was too slow");
+            m_Peers[i].SlowSeconds = 0;
+            m_Machine.ShowStatus(Format("Netplay: %s's PC or internet was too slow. Play goes on without them.", Name.c_str()));
+            return;
+        }
+    }
+}
+
 void CNetplayLoop::StartFilling(size_t PeerIndex)
 {
     PEER & Peer = m_Peers[PeerIndex];
@@ -813,6 +885,8 @@ void CNetplayLoop::StartRejoin(size_t PeerIndex)
     }
     Peer.HeardUs = Now;
     Peer.InputUs = Now;
+    Peer.HeldUs = 0;
+    Peer.SlowSeconds = 0;
     Peer.SampleCount = 0;
     Peer.Advantage = 0;
     Peer.Hashes.clear();
@@ -1082,6 +1156,7 @@ bool CNetplayLoop::WaitForRemote()
         m_Session->WaitForMessage(2);
         int DroppedBefore = m_DroppedPlayers;
         Receive();
+        WatchSlowPlayers(true);
         double Now = CNetplayLink::NowUs();
         if (m_DroppedPlayers != DroppedBefore)
         {
@@ -1676,6 +1751,7 @@ void CNetplayLoop::OnTickStart(uint32_t Buttons[4])
     {
         FillDropped();
     }
+    WatchSlowPlayers(false);
     FillFrozen();
     if (!WaitForRemote())
     {

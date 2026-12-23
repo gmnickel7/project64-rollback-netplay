@@ -317,6 +317,8 @@ private:
         bool Filling = false;                       // host, 3-4 players: its game stopped, the host gives it blank inputs
         uint64_t FilledThrough = 0;                 // host: newest tick of this player's the host set itself
         double FillSinceUs = 0;
+        double HeldUs = 0;           // host: how long it alone held the game up in the current second
+        double SlowSeconds = 0;      // host: slow seconds counted against it (WatchSlowPlayers)
         uint64_t LiveSeen = 0;       // host, while filling: newest tick its game reported running
         bool RejoinWaiting = false;  // host: dropped, connected again, the game not sent yet
         bool Rejoining = false;      // host: back in, catching up (filled like a stopped game)
@@ -367,6 +369,8 @@ private:
     // Host, 3-4 players: a joiner who leaves, loses the connection or hangs
     // is dropped and the others play on with that controller left alone
     bool CanDrop(size_t Peer) const;
+    void WatchSlowPlayers(bool Waiting);
+    double m_SlowMarkUs = 0, m_SlowWindowUs = 0;
     void DropPeer(size_t Peer, const std::string & Why, const std::string & TellThem, bool TellOthers = true);
     void FillDropped();
     void CheckPeers();
