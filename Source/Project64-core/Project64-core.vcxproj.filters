@@ -126,6 +126,9 @@
     <ClCompile Include="stdafx.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ProcessGuard.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="AppInit.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -516,6 +519,9 @@
       <Filter>Header Files\N64 System</Filter>
     </ClInclude>
     <ClInclude Include="stdafx.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ProcessGuard.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="AppInit.h">

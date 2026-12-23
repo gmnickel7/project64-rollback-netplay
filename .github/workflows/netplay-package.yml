@@ -21,6 +21,10 @@ jobs:
       - name: Build and package
         shell: cmd
         run: Source\Script\package_netplay.cmd Project64-Netplay
+      - name: Check that no process stays running
+        shell: pwsh
+        timeout-minutes: 8
+        run: Source\Script\test_process_exit.ps1 Bin\NetplayPackage\Project64-Netplay
       - uses: actions/upload-artifact@v4
         with:
           name: Project64-Netplay

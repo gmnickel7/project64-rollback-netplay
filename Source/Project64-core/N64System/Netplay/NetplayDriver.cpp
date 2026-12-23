@@ -11,6 +11,8 @@
 #include <Project64-core/N64System/SystemGlobals.h>
 #include <Project64-core/Plugin.h>
 #include <Project64-core/Plugins/ControllerPlugin.h>
+#include <Project64-core/Plugins/GFXPlugin.h>
+#include <Project64-core/ProcessGuard.h>
 #include <algorithm>
 #include <chrono>
 #include <thread>
@@ -493,12 +495,26 @@ void CNetplayDriver::SessionEnded(const std::string & Text)
     // The status bar cuts long text, so the instruction comes first
     std::string Message = "Close this window to play again. " + Text;
     // Full screen has no window to close and hides the status bar
+    // The graphics plugin only leaves full screen on its next UpdateScreen,
+    // and the pause below means no more of those come by themselves: without
+    // these calls the last picture stays on top of everything, frozen. The
+    // first finishes a switch still waiting (two would cancel out), the
+    // second leaves full screen and the third draws the picture again.
+    CGfxPlugin * Gfx = m_System.m_Plugins->Gfx();
+    Gfx->UpdateScreen();
     g_Notify->ExitFullScreen();
+    Gfx->UpdateScreen();
+    Gfx->UpdateScreen();
     g_Notify->DisplayMessage(0, Message.c_str());
     // An online game can't go on alone: pause it, and the player closes it.
     // The pause shows this message instead of "CPU paused".
     m_System.m_PauseMessage = Message;
     m_System.ExternalEvent(SysEvent_PauseCPU_FromMenu);
+    // Nobody is there to close an unattended test copy
+    if (getenv("PJ64_NETPLAY_AUTO") != nullptr)
+    {
+        ProcessGuardCloseWithin(60, "unattended test copy, its match ended");
+    }
 }
 
 void CNetplayDriver::LogLine(const std::string & Line)
