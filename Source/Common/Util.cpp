@@ -45,7 +45,7 @@ struct WindowSearch
     DWORD ProcessId;
     bool Found;
 };
-}
+} // namespace
 
 static BOOL CALLBACK FindVisibleWindow(HWND Window, LPARAM Param)
 {

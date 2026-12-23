@@ -920,7 +920,7 @@ LRESULT CALLBACK CMainGui::MainGui_Proc(HWND hWnd, DWORD uMsg, WPARAM wParam, LP
                 Notify().WindowMode();
                 if (bAutoSleep() && g_BaseSystem)
                 {
-                    //System->ExternalEvent(PauseCPU_AppLostActiveDelayed );
+                    // System->ExternalEvent(PauseCPU_AppLostActiveDelayed );
                 }
                 break;
             }
