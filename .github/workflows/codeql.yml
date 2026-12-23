@@ -58,7 +58,7 @@ jobs:
           ln -sf "$PWD/$Net/Tests/stdafx.h" "$Work/stdafx.h"
           # Every netplay file but the driver, which needs the whole emulator
           Sources=$(ls "$Work"/*.cpp | grep -v '/NetplayDriver\.cpp$')
-          g++ -std=c++14 -O1 -pthread -I"$Work" -I"$PWD/$Net" -ISource/3rdParty/mbedtls/include \
+          g++ -std=c++14 -O1 -pthread -I"$Work" -I"$PWD/$Net" -I"$PWD/Source" -ISource/3rdParty/mbedtls/include \
             $Sources "$Net"/Tests/NetplayTest.cpp "$RUNNER_TEMP/libmbedtls.a" -o "$RUNNER_TEMP/netplay_test"
           sh Source/NetplayServer/build.sh
       - uses: github/codeql-action/analyze@v4

@@ -2,10 +2,10 @@
 // (NetplayScoreReader, NetplayScoreOverlay, NetplayHighScores). No emulator:
 // the "game" is a made-up RDRAM image laid out like Minigame Master 64's.
 //   sh Source/Project64-core/N64System/Netplay/Tests/run_score_reader_tests.sh
+#include "NetplayScoreReader.h"
 #include "NetplayHighScores.h"
 #include "NetplayScoreBoards.h"
 #include "NetplayScoreOverlay.h"
-#include "NetplayScoreReader.h"
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -14,15 +14,15 @@
 using namespace NetplayScores;
 
 static int g_Checks = 0, g_Failed = 0;
-#define CHECK(Condition)                                               \
-    do                                                                 \
-    {                                                                  \
-        g_Checks += 1;                                                 \
-        if (!(Condition))                                              \
-        {                                                              \
-            g_Failed += 1;                                             \
+#define CHECK(Condition)                                                  \
+    do                                                                    \
+    {                                                                     \
+        g_Checks += 1;                                                    \
+        if (!(Condition))                                                 \
+        {                                                                 \
+            g_Failed += 1;                                                \
             printf("FAILED %s:%d: %s\n", __FILE__, __LINE__, #Condition); \
-        }                                                              \
+        }                                                                 \
     } while (0)
 
 // ---------------------------------------------------------------------------
@@ -220,7 +220,7 @@ static void TestGolbatRound()
     CHECK(Feed.Reader.State().Board == 0 && !Feed.Reader.State().FragmentLive);
 
     Ram.W8(HumanMaskStadium2, 0x05);
-    Ram.W8(HumanMaskStadium2 + 1, 0); // the selected game index next to it
+    Ram.W8(HumanMaskStadium2 + 1, 0);     // the selected game index next to it
     Ram.Load(S2, 0x840, OtherAt, 0x1000); // some other Stadium 2 fragment
     Ram.Load(S2, Game->Fragment, GameAt, 0x30000);
     Feed.Step(Ram); // tick 100: first seen live
@@ -1097,7 +1097,7 @@ static void TestOwnerRollback()
     Leaving.Unload(S2, Game->Fragment);
     RDRAM_VIEW LeavingView = Leaving.View();
     CHECK(Scores1.PresentFrame(3130, &LeavingView, false, Overlay) && Overlay.Visible == 0);
-    CHECK(Scores1.State().ResultShowing); // (as far as the confirmed ticks know, still up)
+    CHECK(Scores1.State().ResultShowing);                                             // (as far as the confirmed ticks know, still up)
     CHECK(Scores1.PresentFrame(3131, &Live, false, Overlay) && Overlay.Visible == 1); // that guess was rolled back
     // The session ends: hidden
     CHECK(Scores1.PresentFrame(3132, &Live, true, Overlay) && Overlay.Visible == 0);

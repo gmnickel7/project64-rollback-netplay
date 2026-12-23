@@ -14,16 +14,16 @@ namespace
 // one-line layout. Only the two games that show "Points" themselves get a
 // unit.
 const OVERLAY_PLACE g_Places[] = {
-    {1, 320, 330, OverlayLayoutBlock, ""},        // Gutsy Golbat
-    {2, 320, 270, OverlayLayoutBlock, ""},        // Clear Cut Challenge
-    {3, 320, 330, OverlayLayoutBlock, ""},        // Furret's Frolic
-    {4, 320, 330, OverlayLayoutBlock, ""},        // Barrier Ball
-    {5, 320, 295, OverlayLayoutBlock, ""},        // Egg Emergency
-    {6, 320, 444, OverlayLayoutLine, "Points"},   // Delibird's Delivery
-    {7, 320, 290, OverlayLayoutBlock, "Points"},  // Eager Eevee
-    {8, 320, 365, OverlayLayoutBlock, ""},        // Magikarp's Splash
-    {9, 320, 322, OverlayLayoutLine, ""},         // Sushi-Go-Round
-    {10, 320, 343, OverlayLayoutBlock, ""},       // Ekans' Hoop Hurl
+    {1, 320, 330, OverlayLayoutBlock, ""},       // Gutsy Golbat
+    {2, 320, 270, OverlayLayoutBlock, ""},       // Clear Cut Challenge
+    {3, 320, 330, OverlayLayoutBlock, ""},       // Furret's Frolic
+    {4, 320, 330, OverlayLayoutBlock, ""},       // Barrier Ball
+    {5, 320, 295, OverlayLayoutBlock, ""},       // Egg Emergency
+    {6, 320, 444, OverlayLayoutLine, "Points"},  // Delibird's Delivery
+    {7, 320, 290, OverlayLayoutBlock, "Points"}, // Eager Eevee
+    {8, 320, 365, OverlayLayoutBlock, ""},       // Magikarp's Splash
+    {9, 320, 322, OverlayLayoutLine, ""},        // Sushi-Go-Round
+    {10, 320, 343, OverlayLayoutBlock, ""},      // Ekans' Hoop Hurl
 };
 
 void CopyText(char * To, size_t Size, const char * From)

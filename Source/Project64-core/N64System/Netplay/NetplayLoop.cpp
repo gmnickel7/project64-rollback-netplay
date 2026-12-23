@@ -603,7 +603,7 @@ void CNetplayLoop::CheckPeers()
     }
     while (!m_Ended && m_Session->TakePlayerBack(Port))
     {
-        m_OutMask &= (uint8_t)~(1u << Port);
+        m_OutMask &= (uint8_t) ~(1u << Port);
         bool Me = Port == m_Session->LocalPort();
         Log("player-back,%llu,%d,,,player: %s plays again", (unsigned long long)m_LiveTick, Port + 1, m_Session->PlayerName(Port).c_str());
         m_PlayersBack += 1;
@@ -822,7 +822,7 @@ void CNetplayLoop::StartRejoin(size_t PeerIndex)
     Peer.MatchedTick = Tick;
     m_DroppedPlayers -= 1;
     m_Rejoins += 1;
-    m_OutMask &= (uint8_t)~(1u << Port);
+    m_OutMask &= (uint8_t) ~(1u << Port);
     m_Session->PeerLink(PeerIndex).SetTimeoutMs(RejoinSilenceMs);
     Log("rejoin,%llu,%d,%llu,%u,player / tick of the game they get / bytes: %s is coming back", (unsigned long long)m_LiveTick, Port + 1, (unsigned long long)Tick, (unsigned)Data.size(),
         m_Session->PlayerName(Port).c_str());

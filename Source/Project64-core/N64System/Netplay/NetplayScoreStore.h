@@ -113,11 +113,11 @@ bool LoadModeration(const std::string & Dir, MODERATION & Out);
 struct JOURNAL_READ
 {
     bool Exists = false;
-    bool Readable = false;  // the header is one this build reads and no line is damaged (a cut-off last line aside)
-    std::string Problem;    // why not, in plain words
+    bool Readable = false; // the header is one this build reads and no line is damaged (a cut-off last line aside)
+    std::string Problem;   // why not, in plain words
     std::vector<STORED_RESULT> Results;
     uint64_t LastSeq = 0;
-    size_t Skipped = 0;     // good lines of unknown record kinds
+    size_t Skipped = 0; // good lines of unknown record kinds
     size_t BadLines = 0;
     size_t FirstBadLine = 0; // line number, from 1
     size_t GoodBytes = 0;    // where a cut-off last line starts (the file's size when there is none)

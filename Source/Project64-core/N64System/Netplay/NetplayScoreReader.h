@@ -70,15 +70,15 @@ enum SCORE_TYPE
 
 enum FINAL_RULE
 {
-    Final_Equals,     // u32 at SignalOffset == SignalValue
-    Final_BothEqual,  // that, and u32 at Signal2Offset == Signal2Value
-    Final_AnyWinner,  // s16 at SignalOffset + Stride * slot == SignalValue for any slot
+    Final_Equals,    // u32 at SignalOffset == SignalValue
+    Final_BothEqual, // that, and u32 at Signal2Offset == Signal2Value
+    Final_AnyWinner, // s16 at SignalOffset + Stride * slot == SignalValue for any slot
 };
 
 // Fixed addresses in the game's engine
 const uint32_t FragmentTableStadium2 = 0x800CC630u; // {u32 load address, u32 size} per fragment id
 const uint32_t FragmentTableStadium1 = 0x800A58F0u;
-const uint32_t HumanMaskStadium2 = 0x8012B362u;     // byte, bit n = slot n is human (not valid in Stadium 1 mode)
+const uint32_t HumanMaskStadium2 = 0x8012B362u; // byte, bit n = slot n is human (not valid in Stadium 1 mode)
 const uint32_t MaxFragmentSize = 0x200000u;
 
 enum
@@ -154,8 +154,8 @@ bool ResultBoxOpen(const RDRAM_VIEW & Ram, uint16_t Board, uint32_t Load);
 // What the display needs to know, as of the newest confirmed tick
 struct READER_STATE
 {
-    uint16_t Board = 0;          // scored minigame loaded now, 0 = none
-    bool FragmentLive = false;   // its fragment is loaded
+    uint16_t Board = 0;        // scored minigame loaded now, 0 = none
+    bool FragmentLive = false; // its fragment is loaded
     uint32_t LoadAddress = 0;
     uint32_t RoundStartTick = 0; // first tick the fragment was seen live
     bool ResultShowing = false;  // this round's result was taken and its screen is still up
@@ -194,8 +194,8 @@ private:
     void Unload();
 
     READER_STATE m_State;
-    bool m_Started;      // any tick fed since the last Reset
-    bool m_MidGame;      // the next fed tick may fall into a running round
+    bool m_Started; // any tick fed since the last Reset
+    bool m_MidGame; // the next fed tick may fall into a running round
     uint32_t m_LastTick;
     bool m_Skip;
     bool m_Latched;      // this round's result was taken

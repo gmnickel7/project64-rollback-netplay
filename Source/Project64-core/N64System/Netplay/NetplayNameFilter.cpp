@@ -25,7 +25,7 @@ enum
     Kind_Anywhere = 0,  // tier A
     Kind_WholeWord = 1, // tier B
     Kind_Exception = 2,
-    MaxGroups = 16,   // bits in Entry::Doubles: no listed word has more letter groups
+    MaxGroups = 16,     // bits in Entry::Doubles: no listed word has more letter groups
     MaxNameLength = 64, // far above any nickname; keeps the work small for junk input
     MaxOnesTriedFreely = 5,
 };
@@ -439,7 +439,7 @@ struct Typed
     char Char;       // as typed; anything but a letter or digit is a break
     bool CamelStart; // see Sym
     bool CaseStart;
-    bool Excepted;   // inside an exception word: reads as a break
+    bool Excepted; // inside an exception word: reads as a break
 };
 
 // Exceptions are compared with the name as typed: only capitals are

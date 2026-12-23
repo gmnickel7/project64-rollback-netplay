@@ -130,7 +130,7 @@ private:
     uint32_t m_ScoreBoardsSerial; // the leaderboard copy last handed to m_HighScores
     bool m_ScoreServer;           // the leaderboard service is running for this match
     uint8_t m_ScoreMatchId[32];
-    std::string m_ScoreRom;       // short id of the game file, for the report
+    std::string m_ScoreRom; // short id of the game file, for the report
     void StartScoreServer();
     void PumpScoreServer();
     void HideScoreOverlay();

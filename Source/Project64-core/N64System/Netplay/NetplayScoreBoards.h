@@ -62,12 +62,12 @@ std::string LowerName(const std::string & Name);
 // One finished scored minigame, read from game memory on a confirmed tick
 struct RESULT
 {
-    uint16_t Game = 0;       // 1
-    uint16_t Board = 0;      // 1..10
-    uint16_t Rules = 0;      // rules version of that board
-    uint32_t ScoreTick = 0;  // netplay tick the final scores were latched on
-    uint32_t RoundTicks = 0; // ticks from the round's start to ScoreTick (60 per second)
-    uint8_t HumanMask = 0;   // bit n = the game marks slot n as human
+    uint16_t Game = 0;                // 1
+    uint16_t Board = 0;               // 1..10
+    uint16_t Rules = 0;               // rules version of that board
+    uint32_t ScoreTick = 0;           // netplay tick the final scores were latched on
+    uint32_t RoundTicks = 0;          // ticks from the round's start to ScoreTick (60 per second)
+    uint8_t HumanMask = 0;            // bit n = the game marks slot n as human
     uint32_t Score[4] = {0, 0, 0, 0}; // per slot (controller port)
 };
 
