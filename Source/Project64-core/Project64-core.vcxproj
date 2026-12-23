@@ -93,7 +93,10 @@
     <ClCompile Include="N64System\Rollback\RollbackSyncTest.cpp" />
     <ClCompile Include="N64System\Netplay\NetplayDriver.cpp" />
     <ClCompile Include="N64System\Netplay\NetplayHighScores.cpp" />
+    <ClCompile Include="N64System\Netplay\NetplayScoreBoards.cpp" />
+    <ClCompile Include="N64System\Netplay\NetplayScoreClient.cpp" />
     <ClCompile Include="N64System\Netplay\NetplayScoreOverlay.cpp" />
+    <ClCompile Include="N64System\Netplay\NetplayScoreService.cpp" />
     <ClCompile Include="N64System\Netplay\NetplayScoreReader.cpp" />
     <ClCompile Include="N64System\Netplay\NetplayDtls.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -237,7 +240,12 @@
     <ClInclude Include="N64System\N64System.h" />
     <ClInclude Include="N64System\Netplay\NetplayDriver.h" />
     <ClInclude Include="N64System\Netplay\NetplayHighScores.h" />
+    <ClInclude Include="N64System\Netplay\NetplayScoreBoards.h" />
+    <ClInclude Include="N64System\Netplay\NetplayScoreClient.h" />
     <ClInclude Include="N64System\Netplay\NetplayScoreOverlay.h" />
+    <ClInclude Include="N64System\Netplay\NetplayScoreService.h" />
+    <ClInclude Include="N64System\Netplay\NetplayScoreWire.h" />
+    <ClInclude Include="N64System\Netplay\NetplaySha256.h" />
     <ClInclude Include="N64System\Netplay\NetplayScoreReader.h" />
     <ClInclude Include="N64System\Netplay\NetplayInputs.h" />
     <ClInclude Include="N64System\Netplay\NetplayLink.h" />

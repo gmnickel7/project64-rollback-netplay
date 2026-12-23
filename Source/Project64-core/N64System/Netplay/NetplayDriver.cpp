@@ -3,6 +3,8 @@
 #include "NetplayDriver.h"
 #include "NetplayMatch.h"
 #include "NetplaySave.h"
+#include "NetplayScoreService.h"
+#include "NetplayScoreWire.h"
 #include <Common/path.h>
 #include <Project64-core/3rdParty/zip.h>
 #include <Project64-core/N64System/N64Rom.h>
@@ -32,8 +34,11 @@ CNetplayDriver::CNetplayDriver(CN64System & System, const std::shared_ptr<CNetpl
     m_SummaryRollbacks(0),
     m_SummaryStalls(0),
     m_SummaryRollbackTicks(0),
-    m_ScoreOverlayUp(false)
+    m_ScoreOverlayUp(false),
+    m_ScoreBoardsSerial(0),
+    m_ScoreServer(false)
 {
+    memset(m_ScoreMatchId, 0, sizeof(m_ScoreMatchId));
     m_TimingLast = g_RollbackLiveProfile;
     m_ShotFirst = m_ShotLast = 0;
     const char * Shots = getenv("PJ64_NETPLAY_SHOTS");
@@ -167,6 +172,10 @@ CNetplayDriver::CNetplayDriver(CN64System & System, const std::shared_ptr<CNetpl
             m_HighScores.SetBoards(Boards);
         }
         m_HighScores.SetActive(true);
+        if (Demo == nullptr || Demo[0] == '\0' || Demo[0] == '0')
+        {
+            StartScoreServer();
+        }
         LogLine(stdstr_f("scores,0,,,,high scores on%s%s", Verbose != nullptr ? ", detailed log" : "", Demo != nullptr ? ", made-up boards (PJ64_NETPLAY_SCORE_DEMO)" : ""));
     }
 
@@ -370,14 +379,125 @@ void CNetplayDriver::TicksConfirmed(uint64_t Tick)
     {
         OnScoreResult(Result);
     }
+    PumpScoreServer();
 }
 
-void CNetplayDriver::OnScoreResult(const NetplayScores::RESULT & /*Result*/)
+void CNetplayDriver::StartScoreServer()
 {
-    // Hand-over point: each finished scored minigame arrives here once, on
-    // the emulation thread, on a tick whose inputs are final. The report
-    // to the score server starts from here (it must not block). The result
-    // is already in the match log as a "score-latch" row.
+    // Every player's machine works out the same match id from what it
+    // already has: the host's certificate fingerprint and the start seed
+    CNetplayLink & HostLink = m_Session->Link();
+    std::string HostFingerprint = m_Session->IsHost() ? HostLink.LocalFingerprint() : HostLink.PeerFingerprint();
+    NetplayScores::MatchId(HostFingerprint, m_Session->Seed(), m_ScoreMatchId);
+    m_HighScores.SetMatchId(m_ScoreMatchId);
+
+    // The game file, by the two checksums in its header (no game data)
+    m_ScoreRom.clear();
+    if (g_Rom != nullptr && g_Rom->GetRomAddress() != nullptr && g_Rom->GetRomSize() >= 0x18)
+    {
+        const uint32_t * Header = (const uint32_t *)g_Rom->GetRomAddress();
+        m_ScoreRom = stdstr_f("%08X%08X", Header[4], Header[5]);
+    }
+
+    // The leaderboard is on the connect-code server. A match joined by
+    // address has none in its link: then the one the lobby started is used.
+    CNetplayScoreService & Service = CNetplayScoreService::Instance();
+    NetAddress Server;
+    if (HostLink.ServerAddress(Server))
+    {
+        Service.Start(Server);
+    }
+    m_ScoreServer = Service.Running();
+    if (!m_ScoreServer)
+    {
+        LogLine("score-server,0,,,,no connect-code server: high scores are read but not sent, and no list is shown");
+        return;
+    }
+    m_ScoreBoardsSerial = Service.BoardsSerial();
+    Service.RequestBoards(NetplayScores::Game_MinigameMaster64);
+}
+
+void CNetplayDriver::PumpScoreServer()
+{
+    if (!m_ScoreServer)
+    {
+        m_ScoreResults.clear();
+        return;
+    }
+    CNetplayScoreService & Service = CNetplayScoreService::Instance();
+    // A newer copy of the boards (the first answer, or the rows that came
+    // back with a saved result)
+    uint32_t Serial = Service.BoardsSerial();
+    if (Serial != m_ScoreBoardsSerial)
+    {
+        NetplayScores::BOARDS Boards;
+        if (Service.Boards(Boards, Serial))
+        {
+            m_HighScores.SetBoards(Boards);
+        }
+        m_ScoreBoardsSerial = Serial;
+    }
+    // Who is still in the game decides who gets a row
+    uint8_t Connected = m_Loop->ConnectedMask();
+    std::string Names[4];
+    for (int Port = 0; Port < m_Session->Players() && Port < 4; Port++)
+    {
+        Names[Port] = m_Session->PlayerName(Port);
+    }
+    m_HighScores.SetPlayers(Names, Connected);
+
+    // A result is reported together with the first state check after its
+    // tick: the hash every player's machine compares anyway, so the server
+    // can tell that the reports come from games that agree
+    for (size_t i = 0; i < m_ScoreResults.size();)
+    {
+        const NetplayScores::RESULT & Result = m_ScoreResults[i];
+        uint64_t HashTick = 0, Hash = 0;
+        if (!m_Loop->HashAtOrAfter(Result.ScoreTick, HashTick, Hash))
+        {
+            // Not hashed yet. Give up on one whose check was skipped.
+            if (m_Loop->LiveTick() > (uint64_t)Result.ScoreTick + 600)
+            {
+                LogLine(stdstr_f("score-report,%u,%u,,,board: not sent, no state check after the result", Result.ScoreTick, Result.Board));
+                m_ScoreResults.erase(m_ScoreResults.begin() + i);
+                continue;
+            }
+            i++;
+            continue;
+        }
+        NetplayScores::REPORT Report;
+        NetplayScores::FillFromResult(Report, Result);
+        memcpy(Report.MatchId, m_ScoreMatchId, sizeof(Report.MatchId));
+        Report.CheckTick = (uint32_t)HashTick;
+        Report.CheckHash = Hash;
+        Report.ConnectedMask = Connected;
+        Report.AppVersion = (uint32_t)CNetplayLink::ProtocolVersion;
+        Report.Rom = m_ScoreRom;
+        for (int Port = 0; Port < 4; Port++)
+        {
+            Report.Name[Port] = (Connected & (1u << Port)) != 0 ? Names[Port] : std::string();
+        }
+        Report.OwnPort = (uint8_t)m_Session->LocalPort();
+        Service.Submit(Report);
+        LogLine(stdstr_f("score-report,%u,%u,%u,,board / state check tick: sent to the leaderboard", Result.ScoreTick, Result.Board, (unsigned)HashTick));
+        m_ScoreResults.erase(m_ScoreResults.begin() + i);
+    }
+    std::vector<std::string> Lines = Service.TakeLog();
+    for (size_t i = 0; i < Lines.size(); i++)
+    {
+        LogLine(Lines[i]);
+    }
+}
+
+void CNetplayDriver::OnScoreResult(const NetplayScores::RESULT & Result)
+{
+    // Each finished scored minigame arrives here once, on the emulation
+    // thread, on a tick whose inputs are final. It is already in the match
+    // log as a "score-latch" row.
+    if (m_ScoreServer)
+    {
+        m_ScoreResults.push_back(Result);
+    }
 }
 
 void CNetplayDriver::HideScoreOverlay()
@@ -650,7 +770,7 @@ void CNetplayDriver::LogLine(const std::string & Line)
     }
     // The important ones go to the events log too; stalls only when a
     // player would notice (a quarter second or more)
-    static const char * const Kinds[] = {"start,", "connected,", "ended,", "desync,", "save,", "secure,", "closed,", "stats,", "player-left,", "smooth,", "score-latch,"};
+    static const char * const Kinds[] = {"start,", "connected,", "ended,", "desync,", "save,", "secure,", "closed,", "stats,", "player-left,", "smooth,", "score-latch,", "score-report,", "score-boards,", "score-server,"};
     bool Keep = false;
     for (size_t i = 0; i < sizeof(Kinds) / sizeof(Kinds[0]) && !Keep; i++)
     {

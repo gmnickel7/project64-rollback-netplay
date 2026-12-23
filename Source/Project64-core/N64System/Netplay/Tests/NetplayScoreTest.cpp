@@ -14,6 +14,7 @@
 #include "NetplayNameFilter.h"
 #include "NetplayScoreBoards.h"
 #include "NetplayScoreClient.h"
+#include "NetplayScoreService.h"
 #include "NetplayScoreServer.h"
 #include "NetplayScoreStore.h"
 #include "NetplayScoreWire.h"
@@ -2292,6 +2293,68 @@ static const BOARD * FindBoardIn(const BOARDS & Boards, uint16_t Id)
     return nullptr;
 }
 
+// The app's service: the same client, polled from its own thread
+static void TestService()
+{
+    printf("Service: two players' services report through their own threads\n");
+    std::string Dir = TempDir();
+    LIVE_SERVER Server(Dir, true);
+    CNetplayScoreService Ana, Ben;
+    CHECK(!Ana.Running() && Ana.Submit(MakeReport(0x11)) == 0);
+    CHECK(Ana.Start(Server.Address) && Ben.Start(Server.Address));
+    CHECK(Ana.Start(Server.Address)); // again: nothing changes
+    uint32_t SerialBefore = Ana.BoardsSerial();
+    Ana.RequestBoards(1);
+    Ben.RequestBoards(1);
+    NetplayScores::BOARDS Boards;
+    uint32_t Serial = 0;
+    bool Got = false;
+    for (int i = 0; i < 5000 && !Got; i++)
+    {
+        Server.Poll();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        Got = Ana.Boards(Boards, Serial) && Ben.BoardsSerial() != 0;
+    }
+    CHECK(Got && Serial != SerialBefore && Boards.Game == 1 && Boards.Boards.size() == 10);
+
+    REPORT Result = MakeReport(0x6B);
+    Result.Board = 7;
+    Result.ConnectedMask = Result.HumanMask = 0x3;
+    Result.Score[0] = 3400;
+    Result.Score[1] = 1200;
+    REPORT Mine = Result;
+    Mine.OwnPort = 0;
+    CHECK(Ana.Submit(Mine) != 0);
+    Mine.OwnPort = 1;
+    CHECK(Ben.Submit(Mine) != 0);
+    bool Saved = false;
+    std::vector<std::string> Lines;
+    for (int i = 0; i < 5000 && !Saved; i++)
+    {
+        Server.Poll();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        std::vector<std::string> More = Ana.TakeLog();
+        Lines.insert(Lines.end(), More.begin(), More.end());
+        for (size_t n = 0; n < More.size(); n++)
+        {
+            Saved = Saved || More[n].find("saved by the leaderboard") != std::string::npos;
+        }
+    }
+    CHECK(Saved);
+    // The saved board came back with the answer: the copy now holds the row
+    for (int i = 0; i < 200; i++)
+    {
+        Server.Poll();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK(Ana.Boards(Boards, Serial));
+    const BOARD * Eevee = FindBoardIn(Boards, 7);
+    CHECK(Eevee != nullptr && !Eevee->Rows.empty() && Eevee->Rows[0].Score == 3400);
+    Ana.Stop();
+    Ben.Stop();
+    CHECK(!Ana.Running() && Ana.Submit(Mine) == 0);
+}
+
 static void TestEndToEnd()
 {
     printf("End to end: three clients, a real server on a loopback port, a restart\n");
@@ -2484,6 +2547,7 @@ int main(int argc, char ** argv)
     TestLimits();
     TestClientSchedule();
     TestEndToEnd();
+    TestService();
     printf(g_Failures == 0 ? "All leaderboard tests passed\n" : "%d leaderboard check(s) FAILED\n", g_Failures);
     return g_Failures == 0 ? 0 : 1;
 }

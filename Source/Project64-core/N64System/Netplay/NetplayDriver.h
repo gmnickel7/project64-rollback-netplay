@@ -124,6 +124,15 @@ private:
     bool m_ScoreOverlayUp; // the video plugin was handed a list to draw
     static void ScoreLogLine(void * Context, const std::string & Line);
     void OnScoreResult(const NetplayScores::RESULT & Result);
+    // Results read from the game that wait for the state check after their
+    // tick before they are reported to the leaderboard
+    std::vector<NetplayScores::RESULT> m_ScoreResults;
+    uint32_t m_ScoreBoardsSerial; // the leaderboard copy last handed to m_HighScores
+    bool m_ScoreServer;           // the leaderboard service is running for this match
+    uint8_t m_ScoreMatchId[32];
+    std::string m_ScoreRom;       // short id of the game file, for the report
+    void StartScoreServer();
+    void PumpScoreServer();
     void HideScoreOverlay();
     void KeepMatchLog();
     std::string LogName() const;

@@ -3,6 +3,7 @@
 #include "NetplayUI.h"
 #include <Project64-core/N64System/Netplay/NetplayMatch.h>
 #include <Project64-core/N64System/Netplay/NetplayNameFilter.h>
+#include <Project64-core/N64System/Netplay/NetplayScoreService.h>
 #include <Project64/Settings/UISettings.h>
 #include <algorithm>
 #include <time.h>
@@ -506,6 +507,13 @@ void CNetplayLobbyDlg::StartNetwork()
     uint16_t Port = DirectPort();
     NetAddress Server;
     bool HaveServer = ServerAddress(Server);
+    if (HaveServer)
+    {
+        // The leaderboard lives on the same server. This only opens a port;
+        // nothing is sent unless the game played has boards. Also covers a
+        // match joined by address, whose link knows no server.
+        CNetplayScoreService::Instance().Start(Server);
+    }
     // "Hide my IP" (test switch PJ64_NETPLAY_HIDE=1 turns it on too)
     const char * HideOverride = getenv("PJ64_NETPLAY_HIDE");
     bool Hide = UISettingsLoadBool(Netplay_HideAddress) || (HideOverride != nullptr && HideOverride[0] == '1');

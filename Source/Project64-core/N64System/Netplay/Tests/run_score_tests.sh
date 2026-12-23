@@ -10,7 +10,7 @@ Here=$(cd "$(dirname "$0")" && pwd)
 Src=$(dirname "$Here")
 Work=$(mktemp -d)
 trap 'rm -rf "$Work"' EXIT
-for f in NetplayMatch NetplaySocket NetplayScoreBoards NetplayScoreStore NetplayScoreServer NetplayScoreClient NetplayNameFilter; do
+for f in NetplayMatch NetplaySocket NetplayScoreBoards NetplayScoreStore NetplayScoreServer NetplayScoreClient NetplayScoreService NetplayNameFilter; do
     ln -s "$Src/$f.cpp" "$Work/$f.cpp"
     ln -s "$Src/$f.h" "$Work/$f.h"
 done
