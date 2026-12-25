@@ -3,6 +3,8 @@
 #include "NetplayDriver.h"
 #include "NetplayMatch.h"
 #include "NetplaySave.h"
+#include "NetplayScoreService.h"
+#include "NetplayScoreWire.h"
 #include <Common/path.h>
 #include <Project64-core/3rdParty/zip.h>
 #include <Project64-core/N64System/N64Rom.h>
@@ -33,8 +35,12 @@ CNetplayDriver::CNetplayDriver(CN64System & System, const std::shared_ptr<CNetpl
     m_SummaryTick(0),
     m_SummaryRollbacks(0),
     m_SummaryStalls(0),
-    m_SummaryRollbackTicks(0)
+    m_SummaryRollbackTicks(0),
+    m_ScoreOverlayUp(false),
+    m_ScoreBoardsSerial(0),
+    m_ScoreServer(false)
 {
+    memset(m_ScoreMatchId, 0, sizeof(m_ScoreMatchId));
     m_TimingLast = g_RollbackLiveProfile;
     m_ShotFirst = m_ShotLast = 0;
     const char * Shots = getenv("PJ64_NETPLAY_SHOTS");
@@ -124,6 +130,57 @@ CNetplayDriver::CNetplayDriver(CN64System & System, const std::shared_ptr<CNetpl
         LogLine(Code.empty() ? "secure,0,,,,NOT encrypted" + Who : "secure,0,,,," + Link.CipherSuite() + " security code " + Code + (Link.Relayed() ? " (through the relay)" : "") + Who);
     }
 
+    // Global high scores: only for the game that has boards
+    const char * ScoresSwitch = getenv("PJ64_NETPLAY_SCORES");
+    if (g_Rom != nullptr && CNetplayHighScores::GameHasBoards(g_Rom->GetRomName()) && (ScoresSwitch == nullptr || ScoresSwitch[0] != '0'))
+    {
+        const char * Verbose = getenv("PJ64_NETPLAY_SCORE_LOG");
+        m_HighScores.SetLog(&CNetplayDriver::ScoreLogLine, this, Verbose != nullptr && Verbose[0] != '\0' && Verbose[0] != '0');
+        // Until the lobby hands over the real list: the session's
+        // nicknames, every player counted as still in the game
+        std::string Names[4];
+        uint8_t Connected = 0;
+        for (int Port = 0; Port < m_Session->Players() && Port < 4; Port++)
+        {
+            Names[Port] = m_Session->PlayerName(Port);
+            Connected |= (uint8_t)(1u << Port);
+        }
+        m_HighScores.SetPlayers(Names, Connected);
+        const char * Demo = getenv("PJ64_NETPLAY_SCORE_DEMO");
+        if (Demo != nullptr && Demo[0] != '\0' && Demo[0] != '0')
+        {
+            // Testing the list without a server: three made-up low scores
+            // on every board
+            NetplayScores::BOARDS Boards;
+            Boards.Game = NetplayScores::Game_MinigameMaster64;
+            size_t Count = 0;
+            const NetplayScores::BOARD_INFO * Table = NetplayScores::BoardTable(Count);
+            static const char * const DemoNames[3] = {"Ana", "Ben", "Cleo"};
+            for (size_t i = 0; i < Count; i++)
+            {
+                NetplayScores::BOARD Board;
+                Board.Board = Table[i].Board;
+                Board.Rules = Table[i].Rules;
+                for (uint32_t Row = 0; Row < 3; Row++)
+                {
+                    NetplayScores::ROW Entry;
+                    Entry.Name = DemoNames[Row];
+                    Entry.Score = Table[i].Lowest + Table[i].Step * (3 - Row);
+                    Entry.Seq = Row + 1;
+                    Board.Rows.push_back(Entry);
+                }
+                Boards.Boards.push_back(Board);
+            }
+            m_HighScores.SetBoards(Boards);
+        }
+        m_HighScores.SetActive(true);
+        if (Demo == nullptr || Demo[0] == '\0' || Demo[0] == '0')
+        {
+            StartScoreServer();
+        }
+        LogLine(stdstr_f("scores,0,,,,high scores on%s%s", Verbose != nullptr ? ", detailed log" : "", Demo != nullptr ? ", made-up boards (PJ64_NETPLAY_SCORE_DEMO)" : ""));
+    }
+
     // The audio plugin plays netplay sound without ever holding the game up
     g_Settings->SaveBool(Setting_NetplayActive, true);
     CControl_Plugin::SetNetplayLayout(true, m_Session->Players());
@@ -150,6 +207,7 @@ CNetplayDriver::~CNetplayDriver()
         LogLine(stdstr_f("smooth,%llu,%llu,%.0f,%.0f,late ticks (over 33 ms since the one before) / ms lost to them / longest gap ms", (unsigned long long)m_Loop->LiveTick(),
                          (unsigned long long)m_Loop->LateTicks(), m_Loop->FrozenMs(), m_Loop->LongestGapMs()));
     }
+    HideScoreOverlay();
     m_Loop.reset();
     m_Session->Leave("left the game");
     CNetplaySession::SetActive(std::shared_ptr<CNetplaySession>());
@@ -291,6 +349,229 @@ void CNetplayDriver::WaitToPresent()
     }
 }
 
+// ---------------------------------------------------------------------------
+// Global high scores
+// ---------------------------------------------------------------------------
+
+void CNetplayDriver::ScoreLogLine(void * Context, const std::string & Line)
+{
+    ((CNetplayDriver *)Context)->LogLine(Line);
+}
+
+void CNetplayDriver::TickObserved(uint64_t Tick)
+{
+    if (!m_HighScores.Active())
+    {
+        return;
+    }
+    // Read-only: RDRAM as Project64 keeps it (32-bit words in the PC's byte order)
+    NetplayScores::RDRAM_VIEW Ram = {m_System.m_MMU_VM.Rdram(), m_System.m_MMU_VM.RdramSize(), true};
+    m_HighScores.ObserveTick(Tick, Ram);
+}
+
+void CNetplayDriver::TicksConfirmed(uint64_t Tick)
+{
+    if (!m_HighScores.Active())
+    {
+        return;
+    }
+    m_HighScores.ConfirmThrough(Tick);
+    NetplayScores::RESULT Result;
+    while (m_HighScores.TakeResult(Result))
+    {
+        OnScoreResult(Result);
+    }
+    PumpScoreServer();
+}
+
+void CNetplayDriver::StartScoreServer()
+{
+    // Every player's machine works out the same match id from what it
+    // already has: the host's certificate fingerprint and the start seed
+    CNetplayLink & HostLink = m_Session->Link();
+    std::string HostFingerprint = m_Session->IsHost() ? HostLink.LocalFingerprint() : HostLink.PeerFingerprint();
+    NetplayScores::MatchId(HostFingerprint, m_Session->Seed(), m_ScoreMatchId);
+    m_HighScores.SetMatchId(m_ScoreMatchId);
+
+    // The game file, by the two checksums in its header (no game data)
+    m_ScoreRom.clear();
+    if (g_Rom != nullptr && g_Rom->GetRomAddress() != nullptr && g_Rom->GetRomSize() >= 0x18)
+    {
+        const uint32_t * Header = (const uint32_t *)g_Rom->GetRomAddress();
+        m_ScoreRom = stdstr_f("%08X%08X", Header[4], Header[5]);
+    }
+
+    // The leaderboard is on the connect-code server. A match joined by
+    // address has none in its link: then the one the lobby started is used.
+    CNetplayScoreService & Service = CNetplayScoreService::Instance();
+    NetAddress Server;
+    if (HostLink.ServerAddress(Server))
+    {
+        Service.Start(Server);
+    }
+    m_ScoreServer = Service.Running();
+    if (!m_ScoreServer)
+    {
+        LogLine("score-server,0,,,,no connect-code server: high scores are read but not sent, and no list is shown");
+        return;
+    }
+    m_ScoreBoardsSerial = Service.BoardsSerial();
+    Service.RequestBoards(NetplayScores::Game_MinigameMaster64);
+}
+
+void CNetplayDriver::PumpScoreServer()
+{
+    if (!m_ScoreServer)
+    {
+        m_ScoreResults.clear();
+        return;
+    }
+    CNetplayScoreService & Service = CNetplayScoreService::Instance();
+    // A newer copy of the boards (the first answer, or the rows that came
+    // back with a saved result)
+    uint32_t Serial = Service.BoardsSerial();
+    if (Serial != m_ScoreBoardsSerial)
+    {
+        NetplayScores::BOARDS Boards;
+        if (Service.Boards(Boards, Serial))
+        {
+            m_HighScores.SetBoards(Boards);
+        }
+        m_ScoreBoardsSerial = Serial;
+    }
+    // Who is still in the game decides who gets a row
+    uint8_t Connected = m_Loop->ConnectedMask();
+    std::string Names[4];
+    for (int Port = 0; Port < m_Session->Players() && Port < 4; Port++)
+    {
+        Names[Port] = m_Session->PlayerName(Port);
+    }
+    uint64_t BackTicks[4];
+    ScoreBackTicks(BackTicks);
+    m_HighScores.SetPlayers(Names, Connected, BackTicks);
+
+    // A result is reported together with the first state check after its
+    // tick: the hash every player's machine compares anyway, so the server
+    // can tell that the reports come from games that agree
+    for (size_t i = 0; i < m_ScoreResults.size();)
+    {
+        const NetplayScores::RESULT & Result = m_ScoreResults[i].Result;
+        uint8_t ResultConnected = m_ScoreResults[i].Connected;
+        uint64_t HashTick = 0, Hash = 0;
+        if (!m_Loop->HashAtOrAfter(Result.ScoreTick, HashTick, Hash))
+        {
+            // Not hashed yet. Give up on one whose check was skipped.
+            if (m_Loop->LiveTick() > (uint64_t)Result.ScoreTick + 600)
+            {
+                LogLine(stdstr_f("score-report,%u,%u,,,board: not sent, no state check after the result", Result.ScoreTick, Result.Board));
+                m_ScoreResults.erase(m_ScoreResults.begin() + i);
+                continue;
+            }
+            i++;
+            continue;
+        }
+        NetplayScores::REPORT Report;
+        NetplayScores::FillFromResult(Report, Result);
+        memcpy(Report.MatchId, m_ScoreMatchId, sizeof(Report.MatchId));
+        Report.CheckTick = (uint32_t)HashTick;
+        Report.CheckHash = Hash;
+        Report.ConnectedMask = ResultConnected;
+        Report.AppVersion = (uint32_t)CNetplayLink::ProtocolVersion;
+        Report.Rom = m_ScoreRom;
+        for (int Port = 0; Port < 4; Port++)
+        {
+            Report.Name[Port] = (ResultConnected & (1u << Port)) != 0 ? Names[Port] : std::string();
+        }
+        Report.OwnPort = (uint8_t)m_Session->LocalPort();
+        Service.Submit(Report);
+        LogLine(stdstr_f("score-report,%u,%u,%u,,board / state check tick: sent to the leaderboard", Result.ScoreTick, Result.Board, (unsigned)HashTick));
+        m_ScoreResults.erase(m_ScoreResults.begin() + i);
+    }
+    std::vector<std::string> Lines = Service.TakeLog();
+    for (size_t i = 0; i < Lines.size(); i++)
+    {
+        LogLine(Lines[i]);
+    }
+}
+
+void CNetplayDriver::ScoreBackTicks(uint64_t BackTicks[4]) const
+{
+    for (int Port = 0; Port < 4; Port++)
+    {
+        BackTicks[Port] = m_Loop->PlayerBackTick(Port);
+    }
+}
+
+void CNetplayDriver::OnScoreResult(const NetplayScores::RESULT & Result)
+{
+    // Each finished scored minigame arrives here once, on the emulation
+    // thread, on a tick whose inputs are final. It is already in the match
+    // log as a "score-latch" row.
+    // Who is in the game is noted now, not when the report goes out a
+    // moment later, so the players' reports agree as far as they can. (A
+    // player dropping in the same instant as a result can still make the
+    // reports differ; the server then discards that one result.)
+    if (m_ScoreServer)
+    {
+        SCORE_RESULT Entry;
+        Entry.Result = Result;
+        // Without anyone who came back after this round had started: that
+        // machine did not see it all. Every machine leaves out the same
+        // players, the one who came back too.
+        uint64_t BackTicks[4];
+        ScoreBackTicks(BackTicks);
+        Entry.Connected = NetplayScores::PlayersOfRound(Result, m_Loop->ConnectedMask(), BackTicks);
+        if ((Entry.Connected & (1u << m_Session->LocalPort())) == 0)
+        {
+            LogLine(stdstr_f("score-report,%u,%u,,,board: not sent, this player came back in the middle of the round", Result.ScoreTick, Result.Board));
+            return;
+        }
+        m_ScoreResults.push_back(Entry);
+    }
+}
+
+void CNetplayDriver::HideScoreOverlay()
+{
+    if (!m_ScoreOverlayUp)
+    {
+        return;
+    }
+    m_ScoreOverlayUp = false;
+    CGfxPlugin * Gfx = m_System.m_Plugins != nullptr ? m_System.m_Plugins->Gfx() : nullptr;
+    if (Gfx != nullptr && Gfx->NetplayOverlay != nullptr)
+    {
+        NETPLAY_OVERLAY Hidden;
+        NetplayScores::HiddenOverlay(Hidden);
+        Gfx->NetplayOverlay(&Hidden);
+    }
+}
+
+void CNetplayDriver::BeforePresent(bool BeforeViRefresh)
+{
+    if (!m_HighScores.Active())
+    {
+        return;
+    }
+    // Optional plugin export: without it the list is simply off
+    CGfxPlugin * Gfx = m_System.m_Plugins->Gfx();
+    if (Gfx == nullptr || Gfx->NetplayOverlay == nullptr)
+    {
+        return;
+    }
+    // The frame about to go up: the newest tick's when shown ahead of the
+    // VI refresh, the one before's otherwise
+    uint64_t Live = m_Loop->LiveTick();
+    uint64_t Tick = BeforeViRefresh || Live == 0 ? Live : Live - 1;
+    NetplayScores::RDRAM_VIEW Ram = {m_System.m_MMU_VM.Rdram(), m_System.m_MMU_VM.RdramSize(), true};
+    NETPLAY_OVERLAY Overlay;
+    if (m_HighScores.PresentFrame(Tick, &Ram, m_Loop->Ended(), Overlay))
+    {
+        // Only when it changed: the plugin keeps drawing what it was given
+        m_ScoreOverlayUp = Overlay.Visible != 0;
+        Gfx->NetplayOverlay(&Overlay);
+    }
+}
+
 void CNetplayDriver::LogTiming(uint64_t Live)
 {
     // Since the last row: average ms the graphics plugin took to put a frame
@@ -362,7 +643,13 @@ bool CNetplayDriver::ImportState(const std::vector<uint8_t> & Data, uint32_t Ext
         return false;
     }
     LogLine(stdstr_f("rejoin-import,0,%u,%u,%u,snapshot bytes / packed bytes / save type", (unsigned)Size, (unsigned)Data.size() - 4, Extra));
-    return m_System.LoadStateFromOtherMachine(Snapshot, Extra);
+    if (!m_System.LoadStateFromOtherMachine(Snapshot, Extra))
+    {
+        return false;
+    }
+    // This machine never ran the ticks before this game: the score reader starts over
+    m_HighScores.Restart();
+    return true;
 }
 
 uint64_t CNetplayDriver::HashState(const std::vector<uint8_t> & Data)
@@ -506,6 +793,7 @@ void CNetplayDriver::SessionEnded(const std::string & Text)
     Gfx->UpdateScreen();
     Gfx->UpdateScreen();
     g_Notify->DisplayMessage(0, Message.c_str());
+    HideScoreOverlay();
     // An online game can't go on alone: pause it, and the player closes it.
     // The pause shows this message instead of "CPU paused".
     m_System.m_PauseMessage = Message;
@@ -526,7 +814,7 @@ void CNetplayDriver::LogLine(const std::string & Line)
     }
     // The important ones go to the events log too; stalls only when a
     // player would notice (a quarter second or more)
-    static const char * const Kinds[] = {"start,", "connected,", "ended,", "desync,", "save,", "secure,", "closed,", "stats,", "player-left,", "smooth,"};
+    static const char * const Kinds[] = {"start,", "connected,", "ended,", "desync,", "save,", "secure,", "closed,", "stats,", "player-left,", "smooth,", "score-latch,", "score-report,", "score-boards,", "score-server,"};
     bool Keep = false;
     for (size_t i = 0; i < sizeof(Kinds) / sizeof(Kinds[0]) && !Keep; i++)
     {

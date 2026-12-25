@@ -1358,7 +1358,8 @@ void CNetplaySession::HandleGameReliable(const std::vector<uint8_t> & Message)
         int Port = r.U8();
         if (!r.Bad() && Port > 0 && Port < m_Players)
         {
-            m_PlayersBack.push_back(Port);
+            uint64_t FirstTick = r.U64(); // (an older host sends none)
+            m_PlayersBack.push_back(std::make_pair(Port, r.Bad() ? 0 : FirstTick));
         }
         break;
     }
@@ -1497,7 +1498,7 @@ void CNetplaySession::DropPeer(size_t Peer, const std::string & Reason, bool Tel
     }
 }
 
-void CNetplaySession::SendPlayerBack(size_t Peer)
+void CNetplaySession::SendPlayerBack(size_t Peer, uint64_t FirstTick, uint8_t StillOut)
 {
     if (m_Role != Role_Host || Peer >= m_GamePeers.size())
     {
@@ -1507,6 +1508,7 @@ void CNetplaySession::SendPlayerBack(size_t Peer)
     CNetWriter w(Message);
     w.U8(Msg_PlayerBack);
     w.U8((uint8_t)m_GamePeers[Peer].Port);
+    w.U64(FirstTick);
     for (size_t i = 0; i < m_GamePeers.size(); i++)
     {
         if (!m_GamePeers[i].Dropped && m_GamePeers[i].Link->GetState() == CNetplayLink::State_Connected)
@@ -1514,16 +1516,30 @@ void CNetplaySession::SendPlayerBack(size_t Peer)
             m_GamePeers[i].Link->SendReliable(Message);
         }
     }
+    // The returning player may have missed who else is out (also one who is
+    // connected again but still loading)
+    for (size_t i = 0; i < m_GamePeers.size(); i++)
+    {
+        if (i != Peer && (StillOut & (1u << m_GamePeers[i].Port)) != 0)
+        {
+            std::vector<uint8_t> Left;
+            CNetWriter l(Left);
+            l.U8(Msg_PlayerLeft);
+            l.U8((uint8_t)m_GamePeers[i].Port);
+            m_GamePeers[Peer].Link->SendReliable(Left);
+        }
+    }
     SendMeshFor(Peer);
 }
 
-bool CNetplaySession::TakePlayerBack(int & Port)
+bool CNetplaySession::TakePlayerBack(int & Port, uint64_t & FirstTick)
 {
     if (m_PlayersBack.empty())
     {
         return false;
     }
-    Port = m_PlayersBack.front();
+    Port = m_PlayersBack.front().first;
+    FirstTick = m_PlayersBack.front().second;
     m_PlayersBack.erase(m_PlayersBack.begin());
     return true;
 }

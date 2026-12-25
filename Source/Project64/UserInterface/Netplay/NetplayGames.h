@@ -49,8 +49,13 @@ NetplayPickResult NetplayPickFile(HWND Parent, const std::string & StartFolder, 
 // Nickname from Settings > Netplay. Makes one up (Player1234) the first time.
 std::string NetplayNickname();
 // Saves the nickname; it is also kept in memory, so it holds for this run
-// even when the settings file can't be written
+// even when the settings file can't be written. A restricted name (see
+// NetplayNameFilter) is not saved.
 void NetplaySetNickname(const std::string & Nickname);
+// The "Blocked: restricted name" message, when NetplayNickname just replaced
+// a saved nickname that no longer passes the name filter; empty otherwise.
+// Hands it out once.
+std::string NetplayTakeNicknameNotice();
 // Empty when Project64 can save settings and logs in its folder; otherwise
 // what the player should do (for example: unzip it first)
 std::string NetplayFolderProblem();

@@ -69,6 +69,7 @@ enum PacketType
     Pkt_Relay = 0x38,      // either player: U32 RelayToken, then a link packet; passed on to the other
     Pkt_LogRequest = 0x39, // player: Str Code (for a bug report)
     Pkt_LogLines = 0x3A,   // server: Str Code, U8 Part, U8 Parts, then lines to the end (newline separated)
+    Pkt_Scores = 0x3B,     // the leaderboard's packets, with their own sub-type and version (NetplayScoreWire.h)
 };
 
 // Register/Lookup flags (a trailing byte; older clients send none)
@@ -107,10 +108,35 @@ std::string FetchServerLog(const NetAddress & Server, const std::vector<std::str
 std::vector<std::string> FindCodes(const std::string & Text);
 } // namespace NetplayMatch
 
+// The leaderboard, when the server is started with a data folder
+// (NetplayScoreServer.h). Kept behind this small interface because the app
+// builds this file too and needs none of the server's storage code.
+struct MATCH_SCORE_SEND
+{
+    NetAddress To;
+    std::vector<uint8_t> Packet;
+};
+class IMatchScores
+{
+public:
+    virtual ~IMatchScores()
+    {
+    }
+    // One Pkt_Scores packet; the answer for its sender goes into Reply
+    // (left empty for no answer)
+    virtual void HandleScorePacket(const NetAddress & From, const uint8_t * Data, size_t Size, std::vector<uint8_t> & Reply) = 0;
+    // Called from every Poll: packets to send and lines for the log
+    virtual void PollScores(std::vector<MATCH_SCORE_SEND> & Send, std::vector<std::string> & Log) = 0;
+};
+
 class CMatchServer
 {
 public:
     CMatchServer();
+
+    // Switches the leaderboard on (null: off, and Pkt_Scores is ignored as
+    // it always was). The object must outlive this server.
+    void SetScores(IMatchScores * Scores);
 
     bool Open(uint16_t Port);
     uint16_t LocalPort() const;
@@ -191,4 +217,5 @@ private:
     };
     std::deque<HISTORY> m_History;
     double m_LastSweepUs;
+    IMatchScores * m_Scores;
 };

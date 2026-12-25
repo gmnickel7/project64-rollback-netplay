@@ -1,5 +1,6 @@
 #pragma once
 #include <Project64-core/Plugins/PluginBase.h>
+#include <Project64-plugin-spec/NetplayOverlay.h>
 
 class CGfxPlugin : public CPlugin
 {
@@ -22,6 +23,8 @@ public:
     void(CALL * ViStatusChanged)(void);
     void(CALL * ViWidthChanged)(void);
     void(CALL * SoftReset)(void);
+    // Optional: netplay high-score text drawn over the game picture. Null when the plugin lacks the export
+    void(CALL * NetplayOverlay)(const NETPLAY_OVERLAY * Overlay);
 #ifdef ANDROID
     void(CALL * SurfaceCreated)(void);
     void(CALL * SurfaceChanged)(int w, int h);

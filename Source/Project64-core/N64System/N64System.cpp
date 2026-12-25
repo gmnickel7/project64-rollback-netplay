@@ -2508,6 +2508,7 @@ void CN64System::RefreshScreen()
         if (!m_RollbackTest->NextFrameHidden() || DrawResimEarly)
         {
             m_RollbackTest->WaitToPresent();
+            m_RollbackTest->BeforePresent(true);
             double PresentStartUs = RollbackNowUs();
             m_Plugins->Gfx()->UpdateScreen();
             g_RollbackLiveProfile.PresentUs += RollbackNowUs() - PresentStartUs;
@@ -2534,6 +2535,10 @@ void CN64System::RefreshScreen()
     WriteTrace(TraceVideoPlugin, TraceDebug, "UpdateScreen starting");
     if (!ShowEarly && (!Resimulating || DrawResim))
     {
+        if (m_RollbackTest != nullptr && !m_SyncSystem)
+        {
+            m_RollbackTest->BeforePresent(false);
+        }
         double PresentStartUs = m_RollbackTest != nullptr ? RollbackNowUs() : 0;
         m_Plugins->Gfx()->UpdateScreen();
         if (m_RollbackTest != nullptr && !m_SyncSystem)

@@ -51,7 +51,11 @@
       <AdditionalDependencies Condition="'$(Configuration)'=='Debug'">freetype253MT_D.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PreBuildEvent>
-      <Command>call Source\src\getRevision.bat</Command>
+      <Command>call Source\src\getRevision.bat
+rem Netplay high-score text: write the hooked copy of GraphicsDrawer.cpp that this project compiles (the
+rem GLideN64 submodule itself stays stock). A failure here must stop the build, see NetplayOverlay\apply_hook.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)NetplayOverlay\apply_hook.ps1" "$(ProjectDir)Source\src\GraphicsDrawer.cpp" "$(ProjectDir)NetplayOverlay\generated\GraphicsDrawer.cpp"
+if errorlevel 1 exit /b 1</Command>
     </PreBuildEvent>
     <PostBuildEvent>
       <Command>copy /y "$(ProjectDir)Source\ini\GLideN64.ini" "$(SolutionDir)Plugin\$(Platform)\GFX\GLideN64"
@@ -154,7 +158,10 @@ copy /y "$(ProjectDir)Source\ini\GLideN64.custom.ini" "$(SolutionDir)Plugin\$(Pl
     <ClCompile Include="Source\src\Performance.cpp" />
     <ClCompile Include="Source\src\PostProcessor.cpp" />
     <ClCompile Include="Source\src\RDP.CPP" />
-    <ClCompile Include="Source\src\GraphicsDrawer.cpp" />
+    <ClCompile Include="NetplayOverlay\generated\GraphicsDrawer.cpp" />
+    <ClCompile Include="NetplayOverlay\NetplayOverlayFontData.cpp" />
+    <ClCompile Include="NetplayOverlay\NetplayOverlayGL.cpp" />
+    <ClCompile Include="NetplayOverlay\NetplayOverlayLayout.cpp" />
     <ClCompile Include="Source\src\RSP.cpp" />
     <ClCompile Include="Source\src\RSP_LoadMatrix.cpp">
       <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
@@ -289,6 +296,10 @@ copy /y "$(ProjectDir)Source\ini\GLideN64.custom.ini" "$(SolutionDir)Plugin\$(Pl
     <ClInclude Include="Source\src\PostProcessor.h" />
     <ClInclude Include="Source\src\RDP.h" />
     <ClInclude Include="Source\src\GraphicsDrawer.h" />
+    <ClInclude Include="NetplayOverlay\NetplayOverlayFont.h" />
+    <ClInclude Include="NetplayOverlay\NetplayOverlayGL.h" />
+    <ClInclude Include="NetplayOverlay\NetplayOverlayLayout.h" />
+    <ClInclude Include="..\Project64-plugin-spec\NetplayOverlay.h" />
     <ClInclude Include="Source\src\resource.h" />
     <ClInclude Include="Source\src\RSP.h" />
     <ClInclude Include="Source\src\SoftwareRender.h" />

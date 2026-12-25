@@ -260,8 +260,11 @@ public:
     bool TakePlayerLeft(int & Port);
     // Host: a dropped player has caught up and plays again; everyone is told.
     // Joiner: TakePlayerBack gives the port (its own for the one who returned)
-    void SendPlayerBack(size_t Peer);
-    bool TakePlayerBack(int & Port);
+    // FirstTick: the first tick with that player's own inputs again, the same
+    // number for everyone (0: the host did not say). StillOut bit n = port n
+    // is still out of the game: told to the returning player.
+    void SendPlayerBack(size_t Peer, uint64_t FirstTick, uint8_t StillOut);
+    bool TakePlayerBack(int & Port, uint64_t & FirstTick);
 
     // ---- A dropped player rejoins (3-4 players) ----
     // At the start the host gives every joiner a random token of its own.
@@ -454,10 +457,10 @@ private:
     int m_LocalPort;
     std::vector<std::string> m_PlayerNames; // by port
     std::vector<GAME_PEER> m_GamePeers;
-    size_t m_NextPeer;              // round robin for ReceiveInputPacket
-    std::vector<int> m_PlayersLeft; // joiner: ports from Msg_PlayerLeft not yet taken
-    std::vector<int> m_PlayersBack; // joiner: ports from Msg_PlayerBack not yet taken
-    std::vector<MESH_PEER> m_Mesh;  // joiner: direct links to the other joiners
+    size_t m_NextPeer;                                   // round robin for ReceiveInputPacket
+    std::vector<int> m_PlayersLeft;                      // joiner: ports from Msg_PlayerLeft not yet taken
+    std::vector<std::pair<int, uint64_t>> m_PlayersBack; // joiner: port and first tick from Msg_PlayerBack, not yet taken
+    std::vector<MESH_PEER> m_Mesh;                       // joiner: direct links to the other joiners
 
     // Rejoin
     std::vector<std::vector<uint8_t>> m_Tokens; // host: by port (index 0 unused)

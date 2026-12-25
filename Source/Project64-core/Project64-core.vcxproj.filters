@@ -237,6 +237,24 @@
     <ClCompile Include="N64System\Netplay\NetplayDriver.cpp">
       <Filter>Source Files\N64 System</Filter>
     </ClCompile>
+    <ClCompile Include="N64System\Netplay\NetplayHighScores.cpp">
+      <Filter>Source Files\N64 System</Filter>
+    </ClCompile>
+    <ClCompile Include="N64System\Netplay\NetplayScoreOverlay.cpp">
+      <Filter>Source Files\N64 System</Filter>
+    </ClCompile>
+    <ClCompile Include="N64System\Netplay\NetplayScoreBoards.cpp">
+      <Filter>Source Files\N64 System</Filter>
+    </ClCompile>
+    <ClCompile Include="N64System\Netplay\NetplayScoreClient.cpp">
+      <Filter>Source Files\N64 System</Filter>
+    </ClCompile>
+    <ClCompile Include="N64System\Netplay\NetplayScoreService.cpp">
+      <Filter>Source Files\N64 System</Filter>
+    </ClCompile>
+    <ClCompile Include="N64System\Netplay\NetplayScoreReader.cpp">
+      <Filter>Source Files\N64 System</Filter>
+    </ClCompile>
     <ClCompile Include="N64System\Netplay\NetplayInputs.cpp">
       <Filter>Source Files\N64 System</Filter>
     </ClCompile>
@@ -244,6 +262,9 @@
       <Filter>Source Files\N64 System</Filter>
     </ClCompile>
     <ClCompile Include="N64System\Netplay\NetplayLink.cpp">
+      <Filter>Source Files\N64 System</Filter>
+    </ClCompile>
+    <ClCompile Include="N64System\Netplay\NetplayNameFilter.cpp">
       <Filter>Source Files\N64 System</Filter>
     </ClCompile>
     <ClCompile Include="N64System\Netplay\NetplayRamPatch.cpp">
@@ -485,6 +506,30 @@
     <ClInclude Include="N64System\Netplay\NetplayDriver.h">
       <Filter>Header Files\N64 System</Filter>
     </ClInclude>
+    <ClInclude Include="N64System\Netplay\NetplayHighScores.h">
+      <Filter>Header Files\N64 System</Filter>
+    </ClInclude>
+    <ClInclude Include="N64System\Netplay\NetplayScoreOverlay.h">
+      <Filter>Header Files\N64 System</Filter>
+    </ClInclude>
+    <ClInclude Include="N64System\Netplay\NetplayScoreBoards.h">
+      <Filter>Header Files\N64 System</Filter>
+    </ClInclude>
+    <ClInclude Include="N64System\Netplay\NetplayScoreClient.h">
+      <Filter>Header Files\N64 System</Filter>
+    </ClInclude>
+    <ClInclude Include="N64System\Netplay\NetplayScoreService.h">
+      <Filter>Header Files\N64 System</Filter>
+    </ClInclude>
+    <ClInclude Include="N64System\Netplay\NetplayScoreWire.h">
+      <Filter>Header Files\N64 System</Filter>
+    </ClInclude>
+    <ClInclude Include="N64System\Netplay\NetplaySha256.h">
+      <Filter>Header Files\N64 System</Filter>
+    </ClInclude>
+    <ClInclude Include="N64System\Netplay\NetplayScoreReader.h">
+      <Filter>Header Files\N64 System</Filter>
+    </ClInclude>
     <ClInclude Include="N64System\Netplay\NetplayInputs.h">
       <Filter>Header Files\N64 System</Filter>
     </ClInclude>
@@ -492,6 +537,9 @@
       <Filter>Header Files\N64 System</Filter>
     </ClInclude>
     <ClInclude Include="N64System\Netplay\NetplayLink.h">
+      <Filter>Header Files\N64 System</Filter>
+    </ClInclude>
+    <ClInclude Include="N64System\Netplay\NetplayNameFilter.h">
       <Filter>Header Files\N64 System</Filter>
     </ClInclude>
     <ClInclude Include="N64System\Netplay\NetplayRamPatch.h">

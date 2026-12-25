@@ -7,6 +7,7 @@
 // (the joiner waits for it), both machines get the same controller layout
 // (ports 1 and 2 plain controllers, no paks), and everything is undone when
 // the game closes.
+#include "NetplayHighScores.h"
 #include "NetplayLoop.h"
 #include <Project64-core/N64System/N64System.h>
 #include <Project64-core/N64System/Rollback/RollbackDriver.h>
@@ -54,6 +55,7 @@ public:
         return m_Loop->NextFrameHidden();
     }
     void WaitToPresent() override;
+    void BeforePresent(bool BeforeViRefresh) override;
     void OnFramePresented(bool BeforeViRefresh) override
     {
         m_Loop->OnFrameShown(BeforeViRefresh);
@@ -74,6 +76,8 @@ private:
     void SetTickInputs(const uint32_t Buttons[4]) override;
     int TakePadRead() override;
     void PrepareLiveTick() override;
+    void TickObserved(uint64_t Tick) override;
+    void TicksConfirmed(uint64_t Tick) override;
     bool StopRequested() override;
     void ShowStatus(const std::string & Text) override;
     void SessionEnded(const std::string & Text) override;
@@ -111,6 +115,31 @@ private:
     uint64_t m_ShotFirst, m_ShotLast;
     RollbackProfile m_TimingLast; // g_RollbackLiveProfile at the last "timing" row
     void LogTiming(uint64_t Live);
+    // Global high scores (Minigame Master 64 only; off for every other
+    // game). Reads the game's memory on confirmed ticks, never writes it.
+    // Test switches: PJ64_NETPLAY_SCORES=0 turns it off,
+    // PJ64_NETPLAY_SCORE_LOG=1 logs every minigame load, unload and final
+    // signal, PJ64_NETPLAY_SCORE_DEMO=1 shows made-up boards (no server).
+    CNetplayHighScores m_HighScores;
+    bool m_ScoreOverlayUp; // the video plugin was handed a list to draw
+    static void ScoreLogLine(void * Context, const std::string & Line);
+    void OnScoreResult(const NetplayScores::RESULT & Result);
+    // Results read from the game that wait for the state check after their
+    // tick before they are reported to the leaderboard
+    struct SCORE_RESULT
+    {
+        NetplayScores::RESULT Result;
+        uint8_t Connected; // who was in the game when the result became final
+    };
+    std::vector<SCORE_RESULT> m_ScoreResults;
+    uint32_t m_ScoreBoardsSerial; // the leaderboard copy last handed to m_HighScores
+    bool m_ScoreServer;           // the leaderboard service is running for this match
+    uint8_t m_ScoreMatchId[32];
+    std::string m_ScoreRom; // short id of the game file, for the report
+    void ScoreBackTicks(uint64_t BackTicks[4]) const;
+    void StartScoreServer();
+    void PumpScoreServer();
+    void HideScoreOverlay();
     void KeepMatchLog();
     std::string LogName() const;
     bool AnyRelayed();

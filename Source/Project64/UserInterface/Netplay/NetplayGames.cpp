@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "NetplayGames.h"
+#include <Project64-core/N64System/Netplay/NetplayNameFilter.h>
 #include <Project64-core/N64System/Netplay/NetplaySession.h>
 #include <Project64-core/N64System/Netplay/NetplaySocket.h>
 #include <Project64/Settings/UISettings.h>
@@ -272,6 +273,7 @@ NetplayPickResult NetplayPickFile(HWND Parent, const std::string & StartFolder, 
 }
 
 static std::string g_NicknameThisRun;
+static std::string g_NicknameNotice;
 
 std::string NetplayNickname()
 {
@@ -280,10 +282,20 @@ std::string NetplayNickname()
         return g_NicknameThisRun;
     }
     std::string Nickname = Netplay::FilterNickname(UISettingsLoadStringVal(Netplay_Nickname));
-    if (!Netplay::IsValidNickname(Nickname))
+    // A saved name that is restricted now (saved before the rule existed, or
+    // the word list grew) is replaced like a missing one, and the start
+    // screen says why once (NetplayTakeNicknameNotice)
+    NetplayNameFilter::Result NameCheck = Netplay::IsValidNickname(Nickname) ? NetplayNameFilter::Check(Nickname) : NetplayNameFilter::Name_Ok;
+    if (!Netplay::IsValidNickname(Nickname) || NameCheck != NetplayNameFilter::Name_Ok)
     {
+        // (every Player0000 to Player9999 passes the name filter; its tests check that)
         Nickname = stdstr_f("Player%04u", (unsigned)(GetTickCount() % 10000));
         UISettingsSaveString(Netplay_Nickname, Nickname);
+        if (NameCheck != NetplayNameFilter::Name_Ok)
+        {
+            g_NicknameNotice = std::string(NetplayNameFilter::Message(NameCheck)) + " Your nickname is now " + Nickname + ".";
+            NetplayLog("start: the saved nickname is a restricted name; replaced with %s", Nickname.c_str());
+        }
     }
     // Kept for this run: if the settings file can't be written, a made-up
     // name would otherwise change on every call
@@ -291,8 +303,21 @@ std::string NetplayNickname()
     return Nickname;
 }
 
+std::string NetplayTakeNicknameNotice()
+{
+    std::string Notice;
+    Notice.swap(g_NicknameNotice);
+    return Notice;
+}
+
 void NetplaySetNickname(const std::string & Nickname)
 {
+    // The screens refuse a restricted name with a message before they get
+    // here; this is the last line, so no path can save one
+    if (NetplayNameFilter::Check(Nickname) != NetplayNameFilter::Name_Ok)
+    {
+        return;
+    }
     g_NicknameThisRun = Nickname;
     UISettingsSaveString(Netplay_Nickname, Nickname);
 }

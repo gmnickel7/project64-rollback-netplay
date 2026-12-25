@@ -93,7 +93,8 @@ FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
     LTEXT         "Nickname:",IDC_NP_NICK_LABEL,8,10,98,8
     EDITTEXT      IDC_NP_NICK_EDIT,110,8,110,14,ES_AUTOHSCROLL
-    LTEXT         "3 to 16 letters (A-Z) and digits (0-9).",IDC_NP_NICK_HINT,110,25,172,8,SS_NOPREFIX | SS_ENDELLIPSIS
+    // Two full-width lines: the restricted-name messages are set here at run time
+    LTEXT         "3 to 16 letters (A-Z) and digits (0-9).",IDC_NP_NICK_HINT,8,25,274,16,SS_NOPREFIX
     LTEXT         "Input delay (frames):",IDC_NP_DELAY_LABEL_S,8,44,98,8
     COMBOBOX      IDC_NP_DELAY_COMBO_S,110,42,40,120,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT         "The lobby picks it for you; the host can change it.",IDC_NP_DELAY_HINT_S,110,59,172,8,SS_NOPREFIX | SS_ENDELLIPSIS

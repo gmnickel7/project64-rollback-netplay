@@ -75,6 +75,12 @@
     <Filter Include="Source Files\Graphics\OpenGL\ThreadedOpenGL">
       <UniqueIdentifier>{32e9be50-cb55-445a-9562-bbe05085bbe1}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\NetplayOverlay">
+      <UniqueIdentifier>{6b0f7c1e-52a4-4d0b-9c1f-3a8e2d47b915}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\NetplayOverlay">
+      <UniqueIdentifier>{d2a94e63-7f18-4c5a-b0e6-91c3f5a7d824}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Resource Files">
       <UniqueIdentifier>{afe20b4b-eb13-4282-bf72-47335887c770}</UniqueIdentifier>
     </Filter>
@@ -293,8 +299,17 @@
     <ClCompile Include="Source\src\RDP.CPP">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Source\src\GraphicsDrawer.cpp">
+    <ClCompile Include="NetplayOverlay\generated\GraphicsDrawer.cpp">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="NetplayOverlay\NetplayOverlayFontData.cpp">
+      <Filter>Source Files\NetplayOverlay</Filter>
+    </ClCompile>
+    <ClCompile Include="NetplayOverlay\NetplayOverlayGL.cpp">
+      <Filter>Source Files\NetplayOverlay</Filter>
+    </ClCompile>
+    <ClCompile Include="NetplayOverlay\NetplayOverlayLayout.cpp">
+      <Filter>Source Files\NetplayOverlay</Filter>
     </ClCompile>
     <ClCompile Include="Source\src\RSP.cpp">
       <Filter>Source Files</Filter>
@@ -681,6 +696,18 @@
     </ClInclude>
     <ClInclude Include="Source\src\GraphicsDrawer.h">
       <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="NetplayOverlay\NetplayOverlayFont.h">
+      <Filter>Header Files\NetplayOverlay</Filter>
+    </ClInclude>
+    <ClInclude Include="NetplayOverlay\NetplayOverlayGL.h">
+      <Filter>Header Files\NetplayOverlay</Filter>
+    </ClInclude>
+    <ClInclude Include="NetplayOverlay\NetplayOverlayLayout.h">
+      <Filter>Header Files\NetplayOverlay</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Project64-plugin-spec\NetplayOverlay.h">
+      <Filter>Header Files\NetplayOverlay</Filter>
     </ClInclude>
     <ClInclude Include="Source\src\resource.h">
       <Filter>Header Files</Filter>

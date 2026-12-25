@@ -3,6 +3,7 @@
 #include "NetplayUI.h"
 #include <Project64-core/N64System/Netplay/NetplayDriver.h>
 #include <Project64-core/N64System/Netplay/NetplayMatch.h>
+#include <Project64-core/N64System/Netplay/NetplayNameFilter.h>
 #include <Project64/Settings/UISettings.h>
 #include <Project64/UserInterface/WTLControls/GetCWindowText.h>
 #include <shlobj.h>
@@ -64,6 +65,14 @@ static std::string WindowsVersion()
     return stdstr_f("%s %s (build %s)", Name.empty() ? "Windows" : Name.c_str(), Display, Build);
 }
 
+// The "Blocked: restricted name" message for what is in the nickname box
+// now, or "" when the name filter lets it through. Never repeats the name.
+static std::string RestrictedNameMessage(HWND Dialog)
+{
+    std::string Nickname = Netplay::FilterNickname(GetCWindowText(::GetDlgItem(Dialog, IDC_NP_START_NICK)));
+    return NetplayNameFilter::Message(NetplayNameFilter::Check(Nickname));
+}
+
 BOOL CNetplayStartScreen::OnInitDialog(CWindow /*Focus*/, LPARAM /*InitParam*/)
 {
     NetplayTheme::Apply(m_hWnd);
@@ -95,6 +104,13 @@ BOOL CNetplayStartScreen::OnInitDialog(CWindow /*Focus*/, LPARAM /*InitParam*/)
     RefreshPlayingAs();
     LoadRememberedFile();
     RescanFolder();
+    // A saved nickname that is restricted now was just replaced with a fresh
+    // Player1234 name: say why, once
+    std::string NicknameNotice = NetplayTakeNicknameNotice();
+    if (!NicknameNotice.empty())
+    {
+        SetStatus(NicknameNotice);
+    }
 
     // A match this player dropped out of that may still be running
     Netplay::RejoinTicket Ticket;
@@ -154,6 +170,8 @@ void CNetplayStartScreen::RefreshPlayingAs()
     Nick.LimitText(Netplay::NicknameMaxLength);
     Nick.SetWindowText(stdstr(NetplayNickname()).ToUTF16().c_str());
     m_FixingNickname = false;
+    // The box may have held a restricted name that was never saved
+    ShowNicknameState();
 }
 
 void CNetplayStartScreen::OnNicknameChange(UINT /*Code*/, int /*Id*/, CWindow Control)
@@ -177,15 +195,30 @@ void CNetplayStartScreen::OnNicknameChange(UINT /*Code*/, int /*Id*/, CWindow Co
         MessageBeep(MB_OK);
         m_FixingNickname = false;
     }
-    bool Valid = Netplay::IsValidNickname(Filtered);
-    GetDlgItem(IDC_NP_START_NICK_HINT).SetWindowText(Valid || Filtered.empty() ? L"3 to 16 letters (A-Z) and digits (0-9)." : L"Needs 3 to 16 letters or digits.");
-    // (a name that is typed but too short stands out; an empty box just shows the rule)
-    NetplayTheme::SetTextColour(m_hWnd, IDC_NP_START_NICK_HINT, Valid || Filtered.empty() ? NetplayTheme::Colour_Muted : NetplayTheme::Colour_Warning);
-    if (Valid)
+    ShowNicknameState();
+    if (Netplay::IsValidNickname(Filtered) && NetplayNameFilter::Check(Filtered) == NetplayNameFilter::Name_Ok)
     {
         // Through NetplaySetNickname, so the copy kept for this run changes
         // too; otherwise Settings and the box itself bring the old name back
         NetplaySetNickname(Filtered);
+    }
+}
+
+void CNetplayStartScreen::ShowNicknameState()
+{
+    std::string Nickname = Netplay::FilterNickname(GetCWindowText(GetDlgItem(IDC_NP_START_NICK)));
+    bool Valid = Netplay::IsValidNickname(Nickname);
+    // Restricted names (slurs, "CPU"): not saved, Host and Join go grey, and
+    // the status area gives the full message for as long as the name stays
+    bool Restricted = Valid && NetplayNameFilter::Check(Nickname) != NetplayNameFilter::Name_Ok;
+    GetDlgItem(IDC_NP_START_NICK_HINT).SetWindowText(Restricted ? L"Blocked: restricted name." : (Valid || Nickname.empty() ? L"3 to 16 letters (A-Z) and digits (0-9)." : L"Needs 3 to 16 letters or digits."));
+    // (a name that is typed but too short stands out; an empty box just shows the rule)
+    NetplayTheme::SetTextColour(m_hWnd, IDC_NP_START_NICK_HINT, !Restricted && (Valid || Nickname.empty()) ? NetplayTheme::Colour_Muted : NetplayTheme::Colour_Warning);
+    UpdatePlayButtons();
+    if (Restricted || m_RestrictedShown)
+    {
+        // Puts the message up, or takes it down again; any other status stays
+        SetStatus("");
     }
 }
 
@@ -198,6 +231,13 @@ bool CNetplayStartScreen::SaveNickname()
         GetDlgItem(IDC_NP_START_NICK).SetFocus();
         return false;
     }
+    if (!RestrictedNameMessage(m_hWnd).empty())
+    {
+        // With nothing else to say, the status area shows that message
+        SetStatus("");
+        GetDlgItem(IDC_NP_START_NICK).SetFocus();
+        return false;
+    }
     NetplaySetNickname(Nickname);
     return true;
 }
@@ -206,6 +246,16 @@ void CNetplayStartScreen::SetStatus(const std::string & Text)
 {
     // With nothing to report, the space says how a match starts
     static const char * const Idle = "Host opens a lobby and gives you a connect code to send to your friends. Join takes a friend's code. Up to 4 players, everyone with the same game file.";
+    // While the nickname in the box is restricted, Host and Join are greyed
+    // out, and this space says why instead of how a match starts
+    std::string Restricted = Text.empty() ? RestrictedNameMessage(m_hWnd) : std::string();
+    m_RestrictedShown = !Restricted.empty();
+    if (m_RestrictedShown)
+    {
+        NetplayTheme::SetTextColour(m_hWnd, IDC_NP_START_STATUS, NetplayTheme::Colour_Count);
+        GetDlgItem(IDC_NP_START_STATUS).SetWindowText(stdstr(Restricted).ToUTF16().c_str());
+        return;
+    }
     // (quieter than a real message, so a problem stands out when one shows)
     NetplayTheme::SetTextColour(m_hWnd, IDC_NP_START_STATUS, Text.empty() ? NetplayTheme::Colour_Muted : NetplayTheme::Colour_Count);
     GetDlgItem(IDC_NP_START_STATUS).SetWindowText(stdstr(Text.empty() ? std::string(Idle) : Text).ToUTF16().c_str());
@@ -311,10 +361,12 @@ void CNetplayStartScreen::RememberSelectedGame()
 
 void CNetplayStartScreen::UpdatePlayButtons()
 {
-    // No hosting or joining without a game picked
+    // No hosting or joining without a game picked, or under a restricted
+    // nickname (the status area says which)
     bool HaveGame = SelectedGame() != nullptr;
-    GetDlgItem(IDC_NP_HOST).EnableWindow(HaveGame);
-    GetDlgItem(IDC_NP_JOIN).EnableWindow(HaveGame);
+    bool NameAllowed = RestrictedNameMessage(m_hWnd).empty();
+    GetDlgItem(IDC_NP_HOST).EnableWindow(HaveGame && NameAllowed);
+    GetDlgItem(IDC_NP_JOIN).EnableWindow(HaveGame && NameAllowed);
 }
 
 void CNetplayStartScreen::OnGameChange(UINT /*Code*/, int /*Id*/, CWindow /*Control*/)

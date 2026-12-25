@@ -596,12 +596,16 @@ void CNetplayLoop::CheckPeers()
     while (!m_Ended && m_Session->TakePlayerLeft(Port))
     {
         Log("player-left,%llu,%d,,,player: %s is out of the game, their controller is left alone from here", (unsigned long long)m_LiveTick, Port + 1, m_Session->PlayerName(Port).c_str());
+        m_OutMask |= (uint8_t)(1u << Port);
         m_WaitShown = true;
         m_NoticeUntilUs = CNetplayLink::NowUs() + NoticeMs * 1000; // long enough to read
         m_Machine.ShowStatus(Format("Netplay: %s left the game. Play goes on without them.", m_Session->PlayerName(Port).c_str()));
     }
-    while (!m_Ended && m_Session->TakePlayerBack(Port))
+    uint64_t BackTick = 0;
+    while (!m_Ended && m_Session->TakePlayerBack(Port, BackTick))
     {
+        m_OutMask &= (uint8_t) ~(1u << Port);
+        m_BackTick[Port] = BackTick != 0 ? BackTick : m_LiveTick;
         bool Me = Port == m_Session->LocalPort();
         Log("player-back,%llu,%d,,,player: %s plays again", (unsigned long long)m_LiveTick, Port + 1, m_Session->PlayerName(Port).c_str());
         m_PlayersBack += 1;
@@ -617,6 +621,7 @@ void CNetplayLoop::DropPeer(size_t PeerIndex, const std::string & Why, const std
     int Port = m_Session->PeerPort(PeerIndex);
     Peer.Dropped = true;
     bool WasRejoining = Peer.Rejoining;
+    m_OutMask |= (uint8_t)(1u << Port);
     Peer.Rejoining = false;
     Peer.Filling = WasRejoining ? false : Peer.Filling;
     Peer.LastOwnInput = m_Inputs.RemoteConfirmed(Port);
@@ -740,8 +745,10 @@ void CNetplayLoop::EndFill(size_t PeerIndex, double Now)
     if (Peer.Rejoining)
     {
         Peer.Rejoining = false;
+        m_OutMask &= (uint8_t) ~(1u << Port);
+        m_BackTick[Port] = Peer.FilledThrough + 1;
         m_Session->PeerLink(PeerIndex).SetTimeoutMs(GroupDropMs);
-        m_Session->SendPlayerBack(PeerIndex);
+        m_Session->SendPlayerBack(PeerIndex, m_BackTick[Port], m_OutMask);
         Log("rejoin-done,%llu,%d,%llu,%.0f,player / first tick with their own inputs again / ms it took: %s is back", (unsigned long long)m_LiveTick, Port + 1,
             (unsigned long long)Peer.FilledThrough + 1, (Now - Peer.FillSinceUs) / 1000.0, m_Session->PlayerName(Port).c_str());
         m_WaitShown = true;
@@ -885,6 +892,9 @@ void CNetplayLoop::TakeOverRunningGame()
     m_LocalHashes.clear();
     m_LocalHashes[Tick] = Hash;
     m_OwnFromHost = Tick;
+    // Like on the other machines, this player is out until the host says
+    // which tick the return counts from
+    m_OutMask |= (uint8_t)(1u << m_Session->LocalPort());
     for (size_t i = 0; i < ReadSlots; i++)
     {
         m_ReadTick[i] = UINT64_MAX;
@@ -1769,6 +1779,12 @@ void CNetplayLoop::OnTickEnd()
         m_LastSnapshotTick = m_Tick;
         m_Snapshots += 1;
     }
+    if (!m_Ended)
+    {
+        // Re-run ticks too: what was seen on the timeline a rollback threw
+        // away is replaced before any of it can count
+        m_Machine.TickObserved(m_Tick);
+    }
 
     if (m_Tick < m_LiveTick)
     {
@@ -1862,11 +1878,42 @@ void CNetplayLoop::OnTickEnd()
     }
     HashConfirmedTicks();
     CompareHashes();
+    if (!m_Ended)
+    {
+        // No rollback is pending here (one would have returned above), so
+        // every tick up to the newest confirmed one last ran with its final
+        // inputs: the same ticks the desync check may hash
+        m_Machine.TicksConfirmed((std::min)(m_Inputs.Confirmed(), m_Tick));
+    }
 }
 
 // ---------------------------------------------------------------------------
 // Desync check
 // ---------------------------------------------------------------------------
+
+uint8_t CNetplayLoop::ConnectedMask() const
+{
+    uint8_t All = (uint8_t)((1u << m_Session->Players()) - 1);
+    return (uint8_t)(All & ~m_OutMask);
+}
+
+bool CNetplayLoop::HashAtOrAfter(uint64_t Tick, uint64_t & HashTick, uint64_t & Hash) const
+{
+    std::map<uint64_t, uint64_t>::const_iterator Found = m_LocalHashes.lower_bound(Tick);
+    if (Found == m_LocalHashes.end())
+    {
+        return false;
+    }
+    // The oldest hashes are forgotten: if Tick is older than all that is
+    // kept, an earlier check may have been the first one after it
+    if (Found == m_LocalHashes.begin() && Found->first >= Tick + HashInterval())
+    {
+        return false;
+    }
+    HashTick = Found->first;
+    Hash = Found->second;
+    return true;
+}
 
 void CNetplayLoop::HashConfirmedTicks()
 {

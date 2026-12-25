@@ -8,8 +8,14 @@
 using namespace NetplayMatch;
 
 CMatchServer::CMatchServer() :
-    m_LastSweepUs(0)
+    m_LastSweepUs(0),
+    m_Scores(nullptr)
 {
+}
+
+void CMatchServer::SetScores(IMatchScores * Scores)
+{
+    m_Scores = Scores;
 }
 
 bool CMatchServer::Open(uint16_t Port)
@@ -245,6 +251,20 @@ void CMatchServer::Poll(int WaitMs)
     {
         Handle(From, Buffer, (size_t)Got, Now);
     }
+    if (m_Scores != nullptr)
+    {
+        std::vector<MATCH_SCORE_SEND> ToSend;
+        std::vector<std::string> Lines;
+        m_Scores->PollScores(ToSend, Lines);
+        for (size_t i = 0; i < ToSend.size(); i++)
+        {
+            Send(ToSend[i].To, ToSend[i].Packet);
+        }
+        for (size_t i = 0; i < Lines.size(); i++)
+        {
+            Log("", Lines[i]);
+        }
+    }
     if (Now - m_LastSweepUs >= 1000000)
     {
         m_LastSweepUs = Now;
@@ -290,6 +310,24 @@ void CMatchServer::Handle(const NetAddress & From, const uint8_t * Data, size_t 
     CNetReader r(Data, Size);
     uint8_t Type = r.U8();
     uint16_t PeerVersion = r.U16();
+
+    // Leaderboard packets come first: the boards are shared by every app
+    // version, so a different matchmaking version must not shut them out.
+    // They carry their own version number, checked by the score code.
+    if (Type == Pkt_Scores)
+    {
+        if (m_Scores != nullptr)
+        {
+            std::vector<uint8_t> Reply;
+            m_Scores->HandleScorePacket(From, Data, Size, Reply);
+            if (!Reply.empty())
+            {
+                Send(From, Reply);
+            }
+        }
+        return;
+    }
+
     if (PeerVersion != Version)
     {
         GUESSES * Tracked = GuessesFor(From.Ip);

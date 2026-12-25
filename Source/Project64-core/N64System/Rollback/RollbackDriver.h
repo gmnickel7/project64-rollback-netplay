@@ -40,6 +40,12 @@ public:
     virtual void WaitToPresent()
     {
     }
+    // Just before any frame is put on screen, early or not (BeforeViRefresh:
+    // ahead of OnViRefresh): the driver may hand the video plugin something
+    // to draw over that frame
+    virtual void BeforePresent(bool /*BeforeViRefresh*/)
+    {
+    }
     // A frame was put on screen (BeforeViRefresh: ahead of OnViRefresh)
     virtual void OnFramePresented(bool /*BeforeViRefresh*/)
     {
