@@ -444,7 +444,9 @@ void CNetplayDriver::PumpScoreServer()
     {
         Names[Port] = m_Session->PlayerName(Port);
     }
-    m_HighScores.SetPlayers(Names, Connected);
+    uint64_t BackTicks[4];
+    ScoreBackTicks(BackTicks);
+    m_HighScores.SetPlayers(Names, Connected, BackTicks);
 
     // A result is reported together with the first state check after its
     // tick: the hash every player's machine compares anyway, so the server
@@ -490,6 +492,14 @@ void CNetplayDriver::PumpScoreServer()
     }
 }
 
+void CNetplayDriver::ScoreBackTicks(uint64_t BackTicks[4]) const
+{
+    for (int Port = 0; Port < 4; Port++)
+    {
+        BackTicks[Port] = m_Loop->PlayerBackTick(Port);
+    }
+}
+
 void CNetplayDriver::OnScoreResult(const NetplayScores::RESULT & Result)
 {
     // Each finished scored minigame arrives here once, on the emulation
@@ -503,7 +513,17 @@ void CNetplayDriver::OnScoreResult(const NetplayScores::RESULT & Result)
     {
         SCORE_RESULT Entry;
         Entry.Result = Result;
-        Entry.Connected = m_Loop->ConnectedMask();
+        // Without anyone who came back after this round had started: that
+        // machine did not see it all. Every machine leaves out the same
+        // players, the one who came back too.
+        uint64_t BackTicks[4];
+        ScoreBackTicks(BackTicks);
+        Entry.Connected = NetplayScores::PlayersOfRound(Result, m_Loop->ConnectedMask(), BackTicks);
+        if ((Entry.Connected & (1u << m_Session->LocalPort())) == 0)
+        {
+            LogLine(stdstr_f("score-report,%u,%u,,,board: not sent, this player came back in the middle of the round", Result.ScoreTick, Result.Board));
+            return;
+        }
         m_ScoreResults.push_back(Entry);
     }
 }

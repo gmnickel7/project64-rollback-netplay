@@ -75,12 +75,13 @@ void CNetplayHighScores::ClearBoards()
     m_HaveBoards = false;
 }
 
-void CNetplayHighScores::SetPlayers(const std::string Names[4], uint8_t ConnectedMask)
+void CNetplayHighScores::SetPlayers(const std::string Names[4], uint8_t ConnectedMask, const uint64_t BackTicks[4])
 {
     std::lock_guard<std::mutex> Guard(m_Lock);
     for (int Port = 0; Port < 4; Port++)
     {
         m_Names[Port] = Names[Port];
+        m_BackTicks[Port] = BackTicks != nullptr ? BackTicks[Port] : 0;
     }
     m_ConnectedMask = ConnectedMask;
 }
@@ -212,7 +213,7 @@ void CNetplayHighScores::FeedTick(uint64_t Tick, const SAMPLE & Sample)
     {
         std::lock_guard<std::mutex> Guard(m_Lock);
         Before = m_Scores.size();
-        AddLocalScores(Result, m_Names, m_ConnectedMask, m_MatchId, m_Scores);
+        AddLocalScores(Result, m_Names, PlayersOfRound(Result, m_ConnectedMask, m_BackTicks), m_MatchId, m_Scores);
         After = m_Scores.size();
         if (!TooShort)
         {

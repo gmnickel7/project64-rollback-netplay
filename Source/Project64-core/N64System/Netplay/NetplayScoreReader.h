@@ -90,6 +90,10 @@ enum
     // A result counts once its final signal has held, with the same scores,
     // on this many confirmed ticks in a row
     DefaultHoldTicks = 2,
+    // Magikarp's Splash: fish already in the air when time runs out still
+    // score for a few ticks after the "time up" state appears (seen up to
+    // 4 ticks later on all three game versions), so wait well past that
+    MagikarpHoldTicks = 20,
     // After a result: this many confirmed ticks without the final signal
     // mean the result screen is gone although the minigame is still loaded
     ResultGoneTicks = 2,
@@ -170,8 +174,9 @@ public:
 
     // Forget everything. MidGame: the ticks before the next one were never
     // seen (a player who rejoined a running game); a minigame already
-    // loaded at the next tick is then left alone until it unloads, because
-    // its round start is not known and every PC must report the same.
+    // loaded at the next tick is then left alone until it unloads or its
+    // result has come and gone ("Play again"), because its round start is
+    // not known and every PC must report the same.
     void Reset(bool MidGame);
 
     // The sample of the next confirmed tick. Ticks must come in order, one
@@ -198,7 +203,7 @@ private:
     bool m_MidGame; // the next fed tick may fall into a running round
     uint32_t m_LastTick;
     bool m_Skip;
-    bool m_Latched;      // this round's result was taken
+    bool m_Latched;      // this round's result was taken (skipped round: came and was not reported)
     uint32_t m_Run;      // confirmed ticks in a row with the final signal and the same values
     uint32_t m_RunStart; // first tick of that run
     uint32_t m_Gone;     // after the result: ticks in a row without the final signal

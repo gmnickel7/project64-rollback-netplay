@@ -61,8 +61,10 @@ public:
     void ClearBoards();
     // The match's nicknames by port, as typed; "" for a port that must not
     // get a row (no player, or a restricted name). ConnectedMask bit n =
-    // port n is a player still in the game.
-    void SetPlayers(const std::string Names[4], uint8_t ConnectedMask);
+    // port n is a player still in the game. BackTicks: the tick each port
+    // came back on after dropping out, 0 = never left (null: nobody did);
+    // see PlayersOfRound.
+    void SetPlayers(const std::string Names[4], uint8_t ConnectedMask, const uint64_t BackTicks[4] = nullptr);
     void SetMatchId(const uint8_t MatchId[32]);
     // Each finished minigame's result comes out here once, oldest first
     bool TakeResult(NetplayScores::RESULT & Result);
@@ -131,6 +133,7 @@ private:
     NetplayScores::BOARDS m_Boards;
     std::string m_Names[4];
     uint8_t m_ConnectedMask;
+    uint64_t m_BackTicks[4] = {0, 0, 0, 0};
     uint8_t m_MatchId[32];
     std::vector<NetplayScores::LOCAL_SCORE> m_Scores; // this match's, oldest first
     std::vector<NetplayScores::RESULT> m_Queue;

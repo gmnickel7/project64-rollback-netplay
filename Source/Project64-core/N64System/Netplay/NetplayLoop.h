@@ -154,6 +154,13 @@ public:
     // Bit n = port n is a player in the game right now (not dropped), as
     // far as this machine has been told
     uint8_t ConnectedMask() const;
+    // The first tick with a returned player's own inputs again, the same on
+    // every machine; 0 for a player who never dropped out (as far as this
+    // machine has been told)
+    uint64_t PlayerBackTick(int Port) const
+    {
+        return m_BackTick[Port];
+    }
     // The first regular state check at or after Tick that this machine has
     // hashed (the desync check compares the same hashes between players).
     // False while that tick is not hashed yet, or once it is forgotten.
@@ -440,7 +447,8 @@ private:
     bool m_HeardInputs;    // input packets received from every peer (false while booting)
     bool m_ForwardPending; // host: inputs arrived that the other joiners don't have yet
     int m_DroppedPlayers = 0;
-    uint8_t m_OutMask = 0; // ports out of the game (dropped), for ConnectedMask
+    uint8_t m_OutMask = 0;                                            // ports out of the game (dropped), for ConnectedMask
+    uint64_t m_BackTick[NetplayInputPacket::MaxPorts] = {0, 0, 0, 0}; // see PlayerBackTick
     // Joiner, 3-4 players: direct links to the other joiners, by port
     uint64_t m_MeshAck[NetplayInputPacket::MaxPorts] = {0, 0, 0, 0};   // that player has our inputs up to here
     uint64_t m_MeshHints[NetplayInputPacket::MaxPorts] = {0, 0, 0, 0}; // direct packets received from that player

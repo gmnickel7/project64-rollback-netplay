@@ -601,9 +601,11 @@ void CNetplayLoop::CheckPeers()
         m_NoticeUntilUs = CNetplayLink::NowUs() + NoticeMs * 1000; // long enough to read
         m_Machine.ShowStatus(Format("Netplay: %s left the game. Play goes on without them.", m_Session->PlayerName(Port).c_str()));
     }
-    while (!m_Ended && m_Session->TakePlayerBack(Port))
+    uint64_t BackTick = 0;
+    while (!m_Ended && m_Session->TakePlayerBack(Port, BackTick))
     {
         m_OutMask &= (uint8_t) ~(1u << Port);
+        m_BackTick[Port] = BackTick != 0 ? BackTick : m_LiveTick;
         bool Me = Port == m_Session->LocalPort();
         Log("player-back,%llu,%d,,,player: %s plays again", (unsigned long long)m_LiveTick, Port + 1, m_Session->PlayerName(Port).c_str());
         m_PlayersBack += 1;
@@ -743,8 +745,10 @@ void CNetplayLoop::EndFill(size_t PeerIndex, double Now)
     if (Peer.Rejoining)
     {
         Peer.Rejoining = false;
+        m_OutMask &= (uint8_t) ~(1u << Port);
+        m_BackTick[Port] = Peer.FilledThrough + 1;
         m_Session->PeerLink(PeerIndex).SetTimeoutMs(GroupDropMs);
-        m_Session->SendPlayerBack(PeerIndex);
+        m_Session->SendPlayerBack(PeerIndex, m_BackTick[Port], m_OutMask);
         Log("rejoin-done,%llu,%d,%llu,%.0f,player / first tick with their own inputs again / ms it took: %s is back", (unsigned long long)m_LiveTick, Port + 1,
             (unsigned long long)Peer.FilledThrough + 1, (Now - Peer.FillSinceUs) / 1000.0, m_Session->PlayerName(Port).c_str());
         m_WaitShown = true;
@@ -822,7 +826,6 @@ void CNetplayLoop::StartRejoin(size_t PeerIndex)
     Peer.MatchedTick = Tick;
     m_DroppedPlayers -= 1;
     m_Rejoins += 1;
-    m_OutMask &= (uint8_t) ~(1u << Port);
     m_Session->PeerLink(PeerIndex).SetTimeoutMs(RejoinSilenceMs);
     Log("rejoin,%llu,%d,%llu,%u,player / tick of the game they get / bytes: %s is coming back", (unsigned long long)m_LiveTick, Port + 1, (unsigned long long)Tick, (unsigned)Data.size(),
         m_Session->PlayerName(Port).c_str());
@@ -889,6 +892,9 @@ void CNetplayLoop::TakeOverRunningGame()
     m_LocalHashes.clear();
     m_LocalHashes[Tick] = Hash;
     m_OwnFromHost = Tick;
+    // Like on the other machines, this player is out until the host says
+    // which tick the return counts from
+    m_OutMask |= (uint8_t)(1u << m_Session->LocalPort());
     for (size_t i = 0; i < ReadSlots; i++)
     {
         m_ReadTick[i] = UINT64_MAX;

@@ -56,6 +56,19 @@ void HiddenOverlay(NETPLAY_OVERLAY & Overlay)
     Overlay.Size = sizeof(Overlay);
 }
 
+uint8_t PlayersOfRound(const RESULT & Result, uint8_t ConnectedMask, const uint64_t BackTicks[4])
+{
+    uint64_t RoundStart = Result.ScoreTick >= Result.RoundTicks ? (uint64_t)(Result.ScoreTick - Result.RoundTicks) : 0;
+    for (int Port = 0; Port < 4; Port++)
+    {
+        if (BackTicks[Port] > RoundStart)
+        {
+            ConnectedMask &= (uint8_t) ~(1u << Port);
+        }
+    }
+    return ConnectedMask;
+}
+
 void AddLocalScores(const RESULT & Result, const std::string Names[4], uint8_t ConnectedMask, const uint8_t MatchId[32], std::vector<LOCAL_SCORE> & Scores)
 {
     const BOARD_INFO * Info = FindBoard(Result.Game, Result.Board);

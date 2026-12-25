@@ -136,6 +136,7 @@ private:
     bool m_ScoreServer;           // the leaderboard service is running for this match
     uint8_t m_ScoreMatchId[32];
     std::string m_ScoreRom; // short id of the game file, for the report
+    void ScoreBackTicks(uint64_t BackTicks[4]) const;
     void StartScoreServer();
     void PumpScoreServer();
     void HideScoreOverlay();

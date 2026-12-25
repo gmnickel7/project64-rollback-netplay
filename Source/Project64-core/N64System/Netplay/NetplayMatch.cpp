@@ -310,6 +310,24 @@ void CMatchServer::Handle(const NetAddress & From, const uint8_t * Data, size_t 
     CNetReader r(Data, Size);
     uint8_t Type = r.U8();
     uint16_t PeerVersion = r.U16();
+
+    // Leaderboard packets come first: the boards are shared by every app
+    // version, so a different matchmaking version must not shut them out.
+    // They carry their own version number, checked by the score code.
+    if (Type == Pkt_Scores)
+    {
+        if (m_Scores != nullptr)
+        {
+            std::vector<uint8_t> Reply;
+            m_Scores->HandleScorePacket(From, Data, Size, Reply);
+            if (!Reply.empty())
+            {
+                Send(From, Reply);
+            }
+        }
+        return;
+    }
+
     if (PeerVersion != Version)
     {
         GUESSES * Tracked = GuessesFor(From.Ip);
@@ -324,20 +342,6 @@ void CMatchServer::Handle(const NetAddress & From, const uint8_t * Data, size_t 
             Log("", "refused a player whose game speaks server protocol " + std::to_string(PeerVersion) + " (this server: " + std::to_string((int)Version) + ")");
         }
         Refuse(From, "This game version doesn't match the connect-code server. Update the game.");
-        return;
-    }
-
-    if (Type == Pkt_Scores)
-    {
-        if (m_Scores != nullptr)
-        {
-            std::vector<uint8_t> Reply;
-            m_Scores->HandleScorePacket(From, Data, Size, Reply);
-            if (!Reply.empty())
-            {
-                Send(From, Reply);
-            }
-        }
         return;
     }
 

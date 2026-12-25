@@ -31,7 +31,7 @@ const GAME_INFO g_Games[] = {
     {5, "Egg Emergency", Mode_Stadium2, 0x868, 0, 0x2EE2C, Score_U32, 0x124, Final_Equals, 0x8528, 3, 0, 0, DefaultHoldTicks, 0, 0},
     {6, "Delibird's Delivery", Mode_Stadium2, 0x86A, 0, 0x444A4, Score_U32, 4, Final_Equals, 0xF958, 3, 0, 0, DefaultHoldTicks, 0, 0},
     {7, "Eager Eevee", Mode_Stadium2, 0x86B, 0, 0x17BF4, Score_U32, 4, Final_Equals, 0xE118, 3, 0, 0, DefaultHoldTicks, 0, 0},
-    {8, "Magikarp's Splash", Mode_Stadium1, 0x860, 0, 0x3700, Score_U32, 0x170, Final_Equals, 0x2F48, 3, 0, 0, DefaultHoldTicks, 0, 0},
+    {8, "Magikarp's Splash", Mode_Stadium1, 0x860, 0, 0x3700, Score_U32, 0x170, Final_Equals, 0x2F48, 3, 0, 0, MagikarpHoldTicks, 0, 0},
     {9, "Sushi-Go-Round", Mode_Stadium1, 0x868, 0, 0x7570, Score_S32, 0x3B8, Final_Equals, 0x750C, 6, 0, 0, DefaultHoldTicks, 0, 0},
     {10, "Ekans' Hoop Hurl", Mode_Stadium1, 0x86C, 0, 0x117D2, Score_S16, 0x2B4, Final_AnyWinner, 0x117D8, 1, 0, 0, DefaultHoldTicks, 0, 0},
 };
@@ -354,7 +354,7 @@ bool CScoreReader::Feed(uint32_t Tick, const SAMPLE & Sample, RESULT & Result)
         // Loaded before the first tick this reader saw of a running game
         m_Skip = First && m_MidGame;
     }
-    if (!m_State.FragmentLive || m_Skip)
+    if (!m_State.FragmentLive)
     {
         return false;
     }
@@ -368,6 +368,7 @@ bool CScoreReader::Feed(uint32_t Tick, const SAMPLE & Sample, RESULT & Result)
         if (m_Gone >= (uint32_t)ResultGoneTicks)
         {
             m_Latched = false;
+            m_Skip = false; // seen from its start, like on every other PC
             m_Run = 0;
             m_Gone = 0;
             m_State.ResultShowing = false;
@@ -396,6 +397,16 @@ bool CScoreReader::Feed(uint32_t Tick, const SAMPLE & Sample, RESULT & Result)
     const GAME_INFO * Game = FindGame(Sample.Board);
     if (Game == nullptr || m_Run < Game->HoldTicks || m_Run < (uint32_t)DefaultHoldTicks)
     {
+        return false;
+    }
+    if (m_Skip)
+    {
+        // The result of the round that was already running: not reported,
+        // but followed like any other, because some minigames stay loaded
+        // when the players pick "Play again". The next round then starts on
+        // the same tick here as on the PCs that took this result.
+        m_Latched = true;
+        m_Gone = 0;
         return false;
     }
 

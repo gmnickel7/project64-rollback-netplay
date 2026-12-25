@@ -188,7 +188,10 @@ inline bool ReadHeader(CNetReader & r, uint8_t Sub)
     uint16_t MatchVersion = r.U16();
     uint8_t GotSub = r.U8();
     uint8_t Version = r.U8();
-    return !r.Bad() && Type == NetplayMatch::Pkt_Scores && MatchVersion == NetplayMatch::Version && GotSub == Sub && Version == ScoreVersion;
+    // The matchmaking version is not compared: the boards are shared by
+    // every app version, so only ScoreVersion decides who can talk
+    (void)MatchVersion;
+    return !r.Bad() && Type == NetplayMatch::Pkt_Scores && GotSub == Sub && Version == ScoreVersion;
 }
 
 inline void WriteTicket(CNetWriter & w, const TICKET & Ticket)

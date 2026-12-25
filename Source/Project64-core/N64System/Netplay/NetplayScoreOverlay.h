@@ -54,6 +54,13 @@ struct LOCAL_SCORE
 // An overlay that draws nothing
 void HiddenOverlay(NETPLAY_OVERLAY & Overlay);
 
+// Who a finished round counts for. ConnectedMask bit n = port n is in the
+// game when the result is taken; BackTicks: the tick each port came back on
+// after dropping out, 0 = never left. A player who came back after the
+// round had started sits it out: that machine did not see all of it. The
+// tick is the host's, so every machine works out the same players.
+uint8_t PlayersOfRound(const RESULT & Result, uint8_t ConnectedMask, const uint64_t BackTicks[4]);
+
 // Adds this match's entries for a result: one per slot that the game marks
 // human, that belongs to a connected player (ConnectedMask bit n = port n)
 // and has a valid nickname. COM slots are skipped. Nothing is added for a

@@ -8,11 +8,13 @@ namespace NetplayScores
 // Limits are loose starting values measured in a handful of test rounds;
 // they live only here, so tightening one needs no change to stored data.
 // Delibird's Delivery's step was not measured, so it is 1.
+// Barrier Ball ends as soon as one player has 5 points (seen after 37 s
+// with random inputs), so its shortest round is far below the others.
 static const BOARD_INFO g_Boards[] = {
     {Game_MinigameMaster64, 1, "Gutsy Golbat", 1, true, 0, 99, 1, 45 * TicksPerSecond},
     {Game_MinigameMaster64, 2, "Clear Cut Challenge", 1, true, 0, 100, 1, 45 * TicksPerSecond},
     {Game_MinigameMaster64, 3, "Furret's Frolic", 1, true, 0, 99, 1, 45 * TicksPerSecond},
-    {Game_MinigameMaster64, 4, "Barrier Ball", 1, true, 0, 99, 1, 45 * TicksPerSecond},
+    {Game_MinigameMaster64, 4, "Barrier Ball", 1, true, 0, 99, 1, 10 * TicksPerSecond},
     {Game_MinigameMaster64, 5, "Egg Emergency", 1, true, 0, 200, 1, 45 * TicksPerSecond},
     {Game_MinigameMaster64, 6, "Delibird's Delivery", 1, true, 0, 30000, 1, 45 * TicksPerSecond},
     {Game_MinigameMaster64, 7, "Eager Eevee", 1, true, 0, 20000, 100, 45 * TicksPerSecond},
