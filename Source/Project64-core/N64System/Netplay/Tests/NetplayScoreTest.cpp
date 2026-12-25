@@ -334,7 +334,7 @@ static void TestTable()
     {
         CHECK(Table[i].Game == 1 && Table[i].Board == i + 1 && Table[i].Rules == 1 && Table[i].HigherIsBetter);
         CHECK(Table[i].Lowest == 0 && Table[i].Cap == Caps[i] && Table[i].Step == Steps[i]);
-        CHECK(Table[i].ShortestRound == (i == 7 ? 20u : 45u) * 60u);
+        CHECK(Table[i].ShortestRound == (i == 7 ? 20u : (i == 3 ? 10u : 45u)) * 60u);
         CHECK(FindBoard(1, (uint16_t)(i + 1)) == &Table[i]);
     }
     CHECK(std::string(FindBoard(1, 1)->Name) == "Gutsy Golbat" && std::string(FindBoard(1, 10)->Name) == "Ekans' Hoop Hurl");
@@ -634,7 +634,7 @@ static void TestWire()
     LongName.Name[0] = std::string(17, 'a');
     EncodeReport(Packet, Ticket, 1, LongName);
     CHECK(!DecodeReport(Packet.data(), Packet.size(), GotTicket, Nonce, Got));
-    // Wrong sub-type, wrong leaderboard version, wrong server protocol
+    // Wrong sub-type, wrong leaderboard version
     EncodeReport(Packet, Ticket, 1, MakeReport(1));
     std::vector<uint8_t> Bad = Packet;
     Bad[3] = Sub_BoardRequest;
@@ -643,8 +643,8 @@ static void TestWire()
     Bad[4] = ScoreVersion + 1;
     CHECK(!DecodeReport(Bad.data(), Bad.size(), GotTicket, Nonce, Got));
     Bad = Packet;
-    Bad[1] = 9;
-    CHECK(!DecodeReport(Bad.data(), Bad.size(), GotTicket, Nonce, Got));
+    Bad[1] = 9; // another matchmaking version: fine, the boards are for every app version
+    CHECK(DecodeReport(Bad.data(), Bad.size(), GotTicket, Nonce, Got) && Got.Name[0] == MakeReport(1).Name[0]);
     Bad = Packet;
     Bad[0] = 0x3A;
     CHECK(!DecodeReport(Bad.data(), Bad.size(), GotTicket, Nonce, Got) && PacketSubType(Bad.data(), Bad.size()) == 0);
@@ -1552,6 +1552,16 @@ static void TestScoreRules()
     Short.RoundTicks = 20 * 60 - 1;
     CHECK(Server.Report(Addr(HomeA), Short, 0).Reason == Reason_ShortRound);
     CHECK(Server.Server.PendingCount() == 1);
+    // Barrier Ball can be over quickly: 20 seconds count, 5 do not
+    TEST_SERVER QuickServer;
+    REPORT Quick = MakeReport(30);
+    Quick.Board = 4;
+    Quick.Score[0] = 5;
+    Quick.Score[1] = 1;
+    Quick.RoundTicks = 5 * 60;
+    CHECK(QuickServer.Report(Addr(HomeA), Quick, 0).Reason == Reason_ShortRound);
+    Quick.RoundTicks = 20 * 60;
+    CHECK(QuickServer.Play(Quick).Status == Answer_Saved && RowsText(QuickServer.Board(4)) == "Ana 5, Ben 1");
     // At the cap exactly is fine
     REPORT AtCap = MakeReport(4);
     AtCap.Score[0] = 99;

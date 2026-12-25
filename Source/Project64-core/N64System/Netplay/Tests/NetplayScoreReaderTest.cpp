@@ -203,7 +203,7 @@ static void TestTable()
         CHECK(Info != nullptr && std::string(Info->Name) == Games[i].Name);
         CHECK(FindGame(Games[i].Board) == &Games[i]);
         CHECK(FindPlace(Games[i].Board) != nullptr);
-        CHECK(Games[i].HoldTicks >= 2);
+        CHECK(Games[i].HoldTicks == (Games[i].Board == 3 ? 10u : (Games[i].Board == 8 ? 20u : 2u)));
         CHECK(Games[i].ExpectedSize == 0); // sizes not known yet: NOT checked (see the header)
         CHECK(Games[i].BoxOffset == 0);    // "Play again" box signal not known yet
     }
@@ -555,9 +555,22 @@ static void TestEkansMagikarpClearCut()
         Ram.W32(GameAt + Game->SignalOffset, 2);
         Feed.Run(Ram, 100);
         CHECK(Feed.Results == 0);
+        // Time is up, but fish in the air still score 1 to 4 ticks later
+        // (seen in the real game): the result is the score they end on
         Ram.W32(GameAt + Game->SignalOffset, 3);
-        Feed.Run(Ram, 2);
-        CHECK(Feed.Results == 1 && Feed.Last.Board == 8 && Feed.Last.HumanMask == 0x05 && Feed.Last.Score[2] == 48);
+        Feed.Run(Ram, 1);
+        SetScores(Ram, 8, 55, 32, 48, 17);
+        Feed.Run(Ram, 3);
+        SetScores(Ram, 8, 55, 32, 49, 17);
+        uint32_t Settled = Feed.Tick + 1;
+        Feed.Run(Ram, 19);
+        CHECK(Feed.Results == 0);
+        Feed.Run(Ram, 1);
+        CHECK(Feed.Results == 1 && Feed.Last.Board == 8 && Feed.Last.HumanMask == 0x05);
+        CHECK(Feed.Last.Score[0] == 55 && Feed.Last.Score[1] == 32 && Feed.Last.Score[2] == 49 && Feed.Last.Score[3] == 17);
+        CHECK(Feed.Last.ScoreTick == Settled + 19 && Feed.Last.RoundTicks == Feed.Last.ScoreTick - 1);
+        Feed.Run(Ram, 60);
+        CHECK(Feed.Results == 1);
     }
     // Clear Cut Challenge: state 5 and round counter 5, both
     {
@@ -637,6 +650,96 @@ static void TestMidGameAndGaps()
     Fresh.Run(Empty, 5);
     Fresh.Run(Ram, 2);
     CHECK(Fresh.Results == 1);
+}
+
+// A player who came back in the middle of a round, in a minigame that stays
+// loaded for "Play again": that round is left alone, and from the next one on
+// this reader says the same as the one that saw everything
+static void TestSkipEndsWithTheRound()
+{
+    const GAME_INFO * Game = FindGame(7);
+    // Where the second reader starts: during play, during the first tick of
+    // the result, on the result screen, on its last tick, just after it
+    static const uint32_t Joins[] = {1500, 3001, 3100, 3300, 3301, 3302};
+    for (size_t j = 0; j < sizeof(Joins) / sizeof(Joins[0]); j++)
+    {
+        IMAGE Ram;
+        Ram.W8(HumanMaskStadium2, 0x0F);
+        Ram.Load(S2, Game->Fragment, GameAt, 0x20000);
+        FEEDER Whole, Back;
+        Back.Reader.Reset(true);
+        std::vector<RESULT> All, Late;
+        for (uint32_t Tick = 1; Tick <= 4 * 3300; Tick++)
+        {
+            uint32_t Round = (Tick - 1) / 3300, At = (Tick - 1) % 3300; // 3000 ticks of play, 300 of result
+            SetScores(Ram, 7, 100 * (Round + 1), 200, 300, 100 * (At < 3000 ? At / 100 : 40));
+            // For one tick in play the signal reads as final: the reader
+            // that saw it all waits for a second one and so must this one
+            Ram.W32(GameAt + Game->SignalOffset, At >= 3000 || At == 2000 ? 3 : 1);
+            if (Whole.Step(Ram))
+            {
+                All.push_back(Whole.Last);
+            }
+            Back.Tick = Tick - 1;
+            if (Tick >= Joins[j] && Back.Step(Ram))
+            {
+                Late.push_back(Back.Last);
+            }
+            CHECK(Tick < Joins[j] || Tick > 3300 || (Back.Reader.SkippingRound() && !Back.Reader.State().ResultShowing));
+        }
+        CHECK(All.size() == 4);
+        // Joined on the last tick of a result or later: the round it missed
+        // the start of is the second
+        size_t Missed = Joins[j] >= 3300 ? 2 : 1;
+        CHECK(Late.size() == 4 - Missed);
+        for (size_t i = 0; i < Late.size() && i + Missed < All.size(); i++)
+        {
+            const RESULT & a = Late[i];
+            const RESULT & b = All[i + Missed];
+            CHECK(a.ScoreTick == b.ScoreTick && a.RoundTicks == b.RoundTicks && a.HumanMask == b.HumanMask && memcmp(a.Score, b.Score, sizeof(a.Score)) == 0);
+        }
+    }
+}
+
+// Who a round counts for when somebody came back
+static void TestPlayersOfRound()
+{
+    RESULT Result;
+    Result.ScoreTick = 9000;
+    Result.RoundTicks = 3000; // started on tick 6000
+    const uint64_t Nobody[4] = {0, 0, 0, 0};
+    CHECK(PlayersOfRound(Result, 0x0F, Nobody) == 0x0F && PlayersOfRound(Result, 0x05, Nobody) == 0x05);
+    const uint64_t Back[4] = {0, 6001, 6000, 8999};
+    CHECK(PlayersOfRound(Result, 0x0F, Back) == 0x05); // port 3 was back when it started
+    const uint64_t After[4] = {0, 9500, 0, 0};         // back after the result: not in it either
+    CHECK(PlayersOfRound(Result, 0x0F, After) == 0x0D);
+}
+
+// Barrier Ball ends as soon as somebody has 5 points: a round of 20 s
+// counts, one of 5 s does not
+static void TestQuickBarrierBall()
+{
+    const GAME_INFO * Game = FindGame(4);
+    for (int Seconds : {20, 5})
+    {
+        IMAGE Ram;
+        Ram.W8(HumanMaskStadium2, 0x03);
+        Ram.Load(S2, Game->Fragment, GameAt, 0x10000);
+        SetScores(Ram, 4, 5, 1, 0, 0);
+        CNetplayHighScores Scores;
+        Scores.SetActive(true);
+        uint64_t Ticks = (uint64_t)Seconds * 60;
+        for (uint64_t Tick = 1; Tick <= Ticks + 10; Tick++)
+        {
+            Ram.W32(GameAt + Game->SignalOffset, Tick > Ticks ? 3 : 1);
+            Scores.ObserveTick(Tick, Ram.View());
+            Scores.ConfirmThrough(Tick);
+        }
+        RESULT Result;
+        CHECK(Scores.Results() == 1);
+        CHECK(Scores.TakeResult(Result) == (Seconds == 20));
+        CHECK(Seconds != 20 || (Result.Board == 4 && Result.Score[0] == 5 && Result.RoundTicks == 1201));
+    }
 }
 
 // The same game started again without the fragment unloading
@@ -1177,6 +1280,28 @@ static void TestOwnerRollback()
     }
     CHECK(Scores1.Results() == 4);
 
+    // A player who came back in the middle of a round gets no row for it
+    {
+        CNetplayHighScores Rejoined;
+        Rejoined.SetActive(true);
+        Rejoined.SetBoards(MakeBoards(1, Names, Scores, 0));
+        const uint64_t Back[4] = {0, 1500, 0, 0};
+        Rejoined.SetPlayers(Players, 0x03, Back);
+        IMAGE Round;
+        Round.W8(HumanMaskStadium2, 0x03);
+        Round.Load(S2, Game->Fragment, GameAt, 0x30000);
+        SetScores(Round, 1, 20, 30, 0, 0);
+        for (uint64_t t = 1; t <= 3100; t++)
+        {
+            Round.W32(GameAt + Game->SignalOffset, t > 3000 ? 3 : 0);
+            Rejoined.ObserveTick(t, Round.View());
+            Rejoined.ConfirmThrough(t);
+            Live = Round.View();
+            Rejoined.PresentFrame(t, &Live, false, Overlay);
+        }
+        CHECK(Rejoined.Results() == 1 && Overlay.Visible == 1 && Overlay.RowCount == 1 && strcmp(Overlay.Rows[0].Name, "Dana") == 0);
+    }
+
     // Ticks with no sample (should never happen): the reader starts over
     // instead of guessing
     CNetplayHighScores Holes;
@@ -1219,6 +1344,9 @@ int main()
     TestEkansMagikarpClearCut();
     TestMidGameAndGaps();
     TestPlayAgainWithoutUnload();
+    TestSkipEndsWithTheRound();
+    TestPlayersOfRound();
+    TestQuickBarrierBall();
     TestOverlayTimingAndRows();
     TestOverlayMerge();
     TestOwnerRollback();
