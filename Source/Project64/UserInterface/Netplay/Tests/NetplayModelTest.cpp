@@ -162,6 +162,26 @@ static void TestRomHeader()
     RomHeaderInfo MgmOther = Mgm;
     MgmOther.Crc2 ^= 1; // another build of it
     CHECK(!IsNetplayGame(MgmOther));
+    // Mario Party 3: the US release only, up to four players
+    RomHeaderInfo Party;
+    Party.InternalName = "MarioParty3";
+    Party.Crc1 = 0x7C3829D9u;
+    Party.Crc2 = 0x6E8247CEu;
+    Party.CountryCode = 'E';
+    CHECK(ClassifyStadium(Party.InternalName) == Game_MarioParty3);
+    CHECK(IsNetplayGame(Party));
+    CHECK(RomDisplayName(Party) == "Mario Party 3 (U)");
+    CHECK(RomIniKey(Party) == "7C3829D9-6E8247CE-C:45");
+    CHECK(MaxPlayersForGame(Game_MarioParty3) == 4);
+    CHECK(FileSha256ForGame(Game_MarioParty3) == nullptr);
+    // The copies NetplayApplyPictureSetting turns off are found under the name GLideN64 uses
+    CHECK(!GlidenSyncProblem("", "", "MarioParty3").empty());
+    CHECK(GlidenSyncProblem("", "[MARIOPARTY3]\nframeBufferEmulation\\copyToRDRAM=0\nframeBufferEmulation\\copyDepthToRDRAM=0\n", "MarioParty3").empty());
+    Party.CountryCode = 'P'; // the European release has another save layout and checksum
+    CHECK(!IsNetplayGame(Party));
+    Party.CountryCode = 'E';
+    Party.Crc2 ^= 1; // a modified ROM
+    CHECK(!IsNetplayGame(Party));
     MgmOther = Mgm;
     MgmOther.InternalName = "MINIGAME MASTER"; // no "any name with Minigame Master" rule
     CHECK(!IsNetplayGame(MgmOther));

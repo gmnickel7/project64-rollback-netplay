@@ -82,6 +82,7 @@ CN64System::CN64System(CPlugins * Plugins, uint32_t randomizer_seed, bool SavesR
             m_RollbackTest = CRollbackSyncTest::CreateFromEnvironment(*this);
         }
         CFlashRam::SetRollbackMode(m_RollbackTest != nullptr);
+        CEeprom::SetRollbackMode(m_RollbackTest != nullptr);
     }
     memset(m_LastSuccessSyncPC, 0, sizeof(m_LastSuccessSyncPC));
     memset(m_Buttons, 0, sizeof(m_Buttons));

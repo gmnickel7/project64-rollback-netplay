@@ -7,6 +7,7 @@
 #include <Project64-core/3rdParty/zip.h>
 #include <Project64-core/N64System/N64Rom.h>
 #include <Project64-core/N64System/Rollback/RollbackSyncTest.h>
+#include <Project64-core/N64System/SaveType/Eeprom.h>
 #include <Project64-core/N64System/SaveType/FlashRam.h>
 #include <Project64-core/N64System/SystemGlobals.h>
 #include <Project64-core/Plugin.h>
@@ -23,6 +24,13 @@
 #include <timeapi.h>
 #pragma comment(lib, "winmm.lib")
 #endif
+
+// The one save image goes to whichever chip the game reads
+static void SetSaveImage(const std::vector<uint8_t> * Image)
+{
+    CFlashRam::SetNetplayImage(Image);
+    CEeprom::SetNetplayImage(Image);
+}
 
 CNetplayDriver::CNetplayDriver(CN64System & System, const std::shared_ptr<CNetplaySession> & Session) :
     m_System(System),
@@ -155,7 +163,7 @@ CNetplayDriver::~CNetplayDriver()
     CNetplaySession::SetActive(std::shared_ptr<CNetplaySession>());
     CControl_Plugin::SetNetplayLayout(false);
     g_Settings->SaveBool(Setting_NetplayActive, false);
-    CFlashRam::SetNetplayImage(nullptr);
+    SetSaveImage(nullptr);
 #ifdef _WIN32
     timeEndPeriod(1);
 #endif
@@ -190,23 +198,29 @@ void CNetplayDriver::SyncSave()
     // The host's save is read once, here, and both players run from this copy
     // in memory. Nothing is ever written back to disk on either side.
     std::vector<uint8_t> Image;
+    bool Eeprom = g_Rom != nullptr && NetplaySaveIsEeprom(g_Rom->GetRomName());
+    if (Eeprom)
+    {
+        // The same chip for everyone, whatever a player's own game settings say
+        m_System.m_SaveUsing = SaveChip_Eeprom_16K;
+    }
     if (m_Session->Rejoining() && !m_Session->IsHost())
     {
         // Coming back into a running match: the save chip's contents arrive
         // inside the game's state, so nothing is waited for here
         m_SaveReceived = true;
-        CFlashRam::SetNetplayImage(&Image);
+        SetSaveImage(&Image);
         LogLine("save,0,0,,,rejoining: the save comes with the game's state");
         return;
     }
     if (m_Session->IsHost())
     {
-        if (!CFlashRam::ReadSaveFile(Image))
+        if (!(Eeprom ? CEeprom::ReadSaveFile(Image) : CFlashRam::ReadSaveFile(Image)))
         {
             Image.clear(); // no save yet: both start with an erased chip
         }
-        // Per game: Pokemon Puzzle League always starts with everything
-        // unlocked. Only this copy changes, never the host's file.
+        // Per game: Pokemon Puzzle League and Mario Party 3 always start with
+        // everything unlocked. Only this copy changes, never the host's file.
         if (g_Rom != nullptr && NetplayPrepareSave(g_Rom->GetRomName(), Image))
         {
             LogLine(stdstr_f("save,0,%u,,,prepared for netplay: everything unlocked", (unsigned)Image.size()));
@@ -220,9 +234,10 @@ void CNetplayDriver::SyncSave()
         // read of the chip if that comes sooner), so the window never hangs
         m_SaveReceived = false;
         CFlashRam::SetNetplayImagePending(&CNetplayDriver::WaitForSaveCallback, this);
+        CEeprom::SetNetplayImagePending(&CNetplayDriver::WaitForSaveCallback, this);
         return;
     }
-    CFlashRam::SetNetplayImage(&Image);
+    SetSaveImage(&Image);
 }
 
 void CNetplayDriver::WaitForSaveCallback(void * Context)
@@ -250,7 +265,7 @@ void CNetplayDriver::WaitForSave()
     {
         LogLine(stdstr_f("save,0,%u,,,bytes received", (unsigned)Image.size()));
     }
-    CFlashRam::SetNetplayImage(&Image);
+    SetSaveImage(&Image);
 }
 
 void CNetplayDriver::OnViRefresh(uint32_t Buttons[4])

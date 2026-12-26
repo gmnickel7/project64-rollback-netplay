@@ -273,10 +273,12 @@ void CNetplayLobbyDlg::FillSaveList(const char * Status)
     // Pokemon Stadium, Stadium 2 and Minigame Master 64 (built on Stadium 2)
     // are expected to use 128 KB FlashRAM
     // (guess, to confirm on a real save). Transfer Paks are not supported.
+    // Mario Party 3 has a 2 KB EEPROM.
+    bool Eeprom = m_Game.Game == Netplay::Game_MarioParty3;
     CListViewCtrl Saves(GetDlgItem(IDC_NP_LOBBY_SAVE_LIST));
     Saves.DeleteAllItems();
-    int Row = Saves.InsertItem(0, L"FlashRAM (host's cartridge save)");
-    Saves.SetItemText(Row, 1, L"128 KB");
+    int Row = Saves.InsertItem(0, Eeprom ? L"EEPROM (host's cartridge save)" : L"FlashRAM (host's cartridge save)");
+    Saves.SetItemText(Row, 1, Eeprom ? L"2 KB" : L"128 KB");
     Saves.SetItemText(Row, 2, stdstr(Status).ToUTF16().c_str());
 }
 

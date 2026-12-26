@@ -5,7 +5,14 @@
 #include <Project64-core\N64System\SystemGlobals.h>
 #include <time.h>
 
+bool CEeprom::m_RollbackMode = false;
+bool CEeprom::m_HasNetplayImage = false;
+CEeprom::WaitForImageFn CEeprom::m_WaitForImage = nullptr;
+void * CEeprom::m_WaitContext = nullptr;
+std::vector<uint8_t> CEeprom::m_NetplayImage;
+
 CEeprom::CEeprom(bool ReadOnly) :
+    m_MemoryLoaded(false),
     m_ReadOnly(ReadOnly)
 {
     memset(m_EEPROM, 0xFF, sizeof(m_EEPROM));
@@ -130,10 +137,8 @@ void CEeprom::EepromCommand(uint8_t * Command)
     }
 }
 
-void CEeprom::LoadEeprom()
+CPath CEeprom::SaveFilePath()
 {
-    memset(m_EEPROM, 0xFF, sizeof(m_EEPROM));
-
     CPath FileName(g_Settings->LoadStringVal(Directory_NativeSave).c_str(), stdstr_f("%s.eep", g_Settings->LoadStringVal(Game_GameName).c_str()).c_str());
     if (g_Settings->LoadBool(Setting_UniqueSaveDir))
     {
@@ -142,6 +147,106 @@ void CEeprom::LoadEeprom()
 #ifdef _WIN32
     FileName.NormalizePath(CPath(CPath::MODULE_DIRECTORY));
 #endif
+    return FileName;
+}
+
+bool CEeprom::ReadSaveFile(std::vector<uint8_t> & Data)
+{
+    Data.clear();
+    CPath FileName = SaveFilePath();
+    if (!FileName.Exists())
+    {
+        return false;
+    }
+    CFile File;
+    if (!File.Open(FileName, CFileBase::modeRead))
+    {
+        return false;
+    }
+    uint32_t Length = File.GetLength();
+    if (Length > EepromSize)
+    {
+        Length = EepromSize;
+    }
+    Data.resize(Length);
+    File.SeekToBegin();
+    if (Length > 0 && File.Read(Data.data(), Length) != Length)
+    {
+        Data.clear();
+        return false;
+    }
+    return true;
+}
+
+void CEeprom::SetNetplayImagePending(WaitForImageFn Wait, void * Context)
+{
+    m_WaitForImage = Wait;
+    m_WaitContext = Context;
+}
+
+void CEeprom::SetNetplayImage(const std::vector<uint8_t> * Image)
+{
+    m_WaitForImage = nullptr;
+    m_WaitContext = nullptr;
+    m_HasNetplayImage = Image != nullptr;
+    m_NetplayImage.clear();
+    if (Image != nullptr)
+    {
+        m_NetplayImage = *Image;
+    }
+}
+
+void CEeprom::LoadMemoryImage()
+{
+    if (m_MemoryLoaded)
+    {
+        return;
+    }
+    m_MemoryLoaded = true;
+    if (m_WaitForImage != nullptr)
+    {
+        m_WaitForImage(m_WaitContext); // netplay joiner: the host's save is on its way
+    }
+    // Netplay: the host's frozen save; the .eep file is never opened
+    std::vector<uint8_t> Image;
+    if (m_HasNetplayImage)
+    {
+        Image = m_NetplayImage;
+    }
+    else
+    {
+        ReadSaveFile(Image); // no save yet: a blank chip
+    }
+    memset(m_EEPROM, 0xFF, sizeof(m_EEPROM));
+    if (!Image.empty())
+    {
+        memcpy(m_EEPROM, Image.data(), Image.size() < sizeof(m_EEPROM) ? Image.size() : sizeof(m_EEPROM));
+    }
+}
+
+void CEeprom::SaveRollbackState(CStateWriter & State)
+{
+    if (m_RollbackMode)
+    {
+        LoadMemoryImage();
+        State.Write(m_EEPROM, sizeof(m_EEPROM));
+    }
+}
+
+void CEeprom::LoadRollbackState(CStateReader & State)
+{
+    if (m_RollbackMode)
+    {
+        LoadMemoryImage();
+        State.Read(m_EEPROM, sizeof(m_EEPROM));
+    }
+}
+
+void CEeprom::LoadEeprom()
+{
+    memset(m_EEPROM, 0xFF, sizeof(m_EEPROM));
+
+    CPath FileName = SaveFilePath();
 
     if (!FileName.DirectoryExists())
     {
@@ -166,7 +271,11 @@ void CEeprom::ReadFrom(uint8_t * Buffer, int32_t line)
 {
     int32_t i;
 
-    if (!m_File.IsOpen())
+    if (m_RollbackMode)
+    {
+        LoadMemoryImage();
+    }
+    else if (!m_File.IsOpen())
     {
         LoadEeprom();
     }
@@ -181,7 +290,11 @@ void CEeprom::WriteTo(uint8_t * Buffer, int32_t line)
 {
     int32_t i;
 
-    if (!m_File.IsOpen())
+    if (m_RollbackMode)
+    {
+        LoadMemoryImage();
+    }
+    else if (!m_File.IsOpen())
     {
         LoadEeprom();
     }
@@ -189,7 +302,7 @@ void CEeprom::WriteTo(uint8_t * Buffer, int32_t line)
     {
         m_EEPROM[line * 8 + i] = Buffer[i];
     }
-    if (!m_ReadOnly)
+    if (!m_ReadOnly && !m_RollbackMode)
     {
         m_File.Seek(line * 8, CFile::begin);
         m_File.Write(Buffer, 8);

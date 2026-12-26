@@ -25,6 +25,10 @@ public:
     {
         return m_PifRam;
     }
+    CEeprom & Eeprom(void)
+    {
+        return m_Eeprom;
+    }
 
 private:
     PifRamHandler();

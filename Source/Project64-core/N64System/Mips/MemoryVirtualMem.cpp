@@ -1561,6 +1561,7 @@ void CMipsMemoryVM::SaveRollbackState(CStateWriter & State) const
     m_AudioInterfaceHandler.SaveRollbackState(State);
     m_VideoInterfaceHandler.SaveRollbackState(State);
     const_cast<CMipsMemoryVM *>(this)->m_CartridgeDomain2Address2Handler.FlashRam().SaveRollbackState(State);
+    const_cast<CMipsMemoryVM *>(this)->m_PifRamHandler.Eeprom().SaveRollbackState(State);
 }
 
 void CMipsMemoryVM::LoadRollbackState(CStateReader & State)
@@ -1571,4 +1572,5 @@ void CMipsMemoryVM::LoadRollbackState(CStateReader & State)
     m_AudioInterfaceHandler.LoadRollbackState(State);
     m_VideoInterfaceHandler.LoadRollbackState(State);
     m_CartridgeDomain2Address2Handler.FlashRam().LoadRollbackState(State);
+    m_PifRamHandler.Eeprom().LoadRollbackState(State);
 }

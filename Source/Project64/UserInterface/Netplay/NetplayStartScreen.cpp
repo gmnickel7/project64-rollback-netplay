@@ -397,7 +397,7 @@ void CNetplayStartScreen::OnOpenFile(UINT /*Code*/, int /*Id*/, CWindow /*Contro
     }
     if (!Netplay::IsNetplayGame(Game.Header))
     {
-        SetStatus("That game is " + Game.DisplayName + ". Netplay supports Pokemon Stadium (not the Japanese 1998 one), Pokemon Stadium 2, Pokemon Puzzle League and Minigame Master 64.");
+        SetStatus("That game is " + Game.DisplayName + ". Netplay supports Pokemon Stadium (not the Japanese 1998 one), Pokemon Stadium 2, Pokemon Puzzle League, Minigame Master 64 and Mario Party 3 (US).");
         return;
     }
     if (!NetplayIsOfferedGame(Game))
