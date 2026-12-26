@@ -63,6 +63,7 @@ Within the last two, number n is bit n % 8 (lowest first) of byte n / 8. The fla
 Nothing here has run in Project64 itself. Before this is merged it needs, on a PC:
 - a match with scripted inputs (sync, rollback, stalls), including board play and several mini-games;
 - the picture with the RDRAM copies off;
+- the Game Guy Room (its flag was read from the game's code, but the room itself was not visited);
 - the game's own lag, for `TuningFor`;
 - rejoining a running match;
 - people playing it.
