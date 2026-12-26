@@ -2556,6 +2556,70 @@ static void TestPrepareSave()
     CHECK(NetplayPrepareSave("PUZZLE LEAGUE N64", Cut) && Cut.size() == 0x4020 && Cut[0x14] == 8);
 }
 
+// Mario Party 3 always starts with everything unlocked (NetplaySave)
+static void TestPreparePartySave()
+{
+    printf("Mario Party 3's save\n");
+    using namespace NetplaySave;
+    CHECK(NetplaySaveIsEeprom("MarioParty3         ") && !NetplaySaveIsEeprom("POKEMON STADIUM 2") && !NetplaySaveIsEeprom("PUZZLE LEAGUE N64"));
+
+    // No save: three new files, all unlocked (bytes pinned; the game itself
+    // loaded this image and offered every board, mode and minigame)
+    std::vector<uint8_t> Fresh;
+    CHECK(NetplayPrepareSave("MarioParty3         ", Fresh));
+    CHECK(Fnv(Fresh) == 0xCA85B9A2u);
+    CHECK(Fresh.size() == PartySize && memcmp(Fresh.data(), "HUDSON\0\0", 8) == 0);
+    static const int Unlocks[] = {0x1D, 0x1E, 0x1F, 0x2D, 0x2E, 0x2F, 0x30, 0x31};
+    for (int File = 0; File < PartyFiles; File++)
+    {
+        CHECK(PartyFileInUse(Fresh, File));
+        for (size_t i = 0; i < sizeof(Unlocks) / sizeof(Unlocks[0]); i++)
+        {
+            CHECK(PartyFlag(Fresh, File, Unlocks[i]));
+        }
+        // Nothing that means "a party was saved half-way"
+        CHECK(!PartyFlag(Fresh, File, 0x00) && !PartyFlag(Fresh, File, 0x16) && !PartyFlag(Fresh, File, 0x17) && !PartyFlag(Fresh, File, 0x28));
+        CHECK(PartyMinigame(Fresh, File, 0) && PartyMinigame(Fresh, File, 0x46) && PartyMinigame(Fresh, File, 71));
+    }
+    CHECK(!PartyFileInUse(Fresh, 3) && !PartyFileInUse(Fresh, -1));
+    // Already unlocked: nothing to do
+    std::vector<uint8_t> Again = Fresh;
+    CHECK(!NetplayPrepareSave("MarioParty3", Again) && Again == Fresh);
+    // An erased chip, junk and a short file that isn't a save count as none
+    std::vector<uint8_t> Erased(PartySize, 0xFF), Junk(PartySize, 0x5A), Short(5, 'H');
+    CHECK(NetplayPrepareSave("MarioParty3", Erased) && Erased == Fresh);
+    CHECK(NetplayPrepareSave("MarioParty3", Junk) && Junk == Fresh);
+    CHECK(NetplayPrepareSave("MarioParty3", Short) && Short == Fresh);
+
+    // What the game wrote for one new file called Yoshi, files 2 and 3 empty
+    std::vector<uint8_t> Locked(PartySize, 0xFF);
+    static const uint8_t Head[0x20] = {'H', 'U', 'D', 'S', 'O', 'N', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF};
+    static const uint8_t Yoshi[0x33] = {0xFF, 0xE4, 0x54, 0x13, 0xC4, 0x14, 0x7C, 0x14, 0x9C, 0x14, 0x44, 0x14, 0x48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x06, 0, 0, 0, 0, 0x03, 0x20, 0x70, 0x80, 0x70, 0x80, 0x38, 0x40, 0x1F, 0x40, 0x70, 0x80, 0x70, 0x80, 0x70, 0x80, 0, 0, 0xA8, 0xC0};
+    memcpy(&Locked[0], Head, sizeof(Head));
+    memset(&Locked[0x20], 0, PartyFileSize);
+    memcpy(&Locked[0x20], Yoshi, sizeof(Yoshi));
+    Locked[0x20 + PartyChecksumAt] = 0xF3; // the game's own checksum
+    Locked[0x20 + PartyChecksumAt + 1] = 0xE5;
+    memset(&Locked[0x20 + PartyFileSize], 0, 8);
+    memset(&Locked[0x20 + PartyFileSize * 2], 0, 8);
+    CHECK(PartyFileInUse(Locked, 0) && !PartyFileInUse(Locked, 1) && !PartyFileInUse(Locked, 2));
+    CHECK(!PartyFlag(Locked, 0, 0x30) && PartyFlag(Locked, 0, 0x2E) && !PartyMinigame(Locked, 0, 0));
+    std::vector<uint8_t> Open = Locked;
+    CHECK(NetplayPrepareSave("MarioParty3", Open) && Open.size() == PartySize);
+    CHECK(PartyFlag(Open, 0, 0x30) && PartyFlag(Open, 0, 0x31) && PartyFlag(Open, 0, 0x2D) && PartyMinigame(Open, 0, 5));
+    // The name, the records and the header stay; the empty files are new ones
+    CHECK(memcmp(&Open[0], &Locked[0], 0x20 + 12) == 0 && memcmp(&Open[0x20 + 31], &Locked[0x20 + 31], PartyChecksumAt - 31) == 0);
+    CHECK(memcmp(&Open[0x20 + PartyFileSize], &Fresh[0x20 + PartyFileSize], PartyFileSize * 2) == 0);
+    // A damaged file (wrong checksum) becomes a new one, the others stay
+    std::vector<uint8_t> Damaged = Open;
+    Damaged[0x20 + 0x40] ^= 1;
+    CHECK(NetplayPrepareSave("MarioParty3", Damaged));
+    CHECK(memcmp(&Damaged[0x20], &Fresh[0x20], PartyFileSize) == 0);
+    // A file cut short by a tool: the part that is there is kept, no reads past the end
+    std::vector<uint8_t> Cut(Open.begin(), Open.begin() + 0x300);
+    CHECK(NetplayPrepareSave("MarioParty3", Cut) && Cut == Open);
+}
+
 // A game's memory patch goes in once, only over the exact stock words (NetplayRamPatch)
 struct PATCH_MEMORY
 {
@@ -2678,6 +2742,7 @@ int main(int argc, char ** argv)
     {
         // Just the per-game save preparation (a second or so)
         TestPrepareSave();
+        TestPreparePartySave();
         printf(g_Failures == 0 ? "Save checks passed\n" : "%d save check(s) FAILED\n", g_Failures);
         return g_Failures == 0 ? 0 : 1;
     }
@@ -2711,6 +2776,7 @@ int main(int argc, char ** argv)
     }
     TestInputs();
     TestPrepareSave();
+    TestPreparePartySave();
     TestRamPatch();
     TestTapHold();
     TestHints();

@@ -647,6 +647,13 @@ void NetplayApplyPictureSetting()
         {"MINIGAME%20MASTER%2064", "frameBufferEmulation\\copyDepthToRDRAM", "0"},
         {"MINIGAME%20MASTER%2064", "frameBufferEmulation\\copyAuxToRDRAM", "0"},
         {"MINIGAME%20MASTER%2064", "frameBufferEmulation\\copyFromRDRAM", "0"},
+        // GLideN64 has no entry for Mario Party 3 either
+        {"MARIOPARTY3", "Good_Name", "Mario Party 3 (U)"},
+        {"MARIOPARTY3", "frameBufferEmulation\\nativeResFactor", Picture},
+        {"MARIOPARTY3", "frameBufferEmulation\\copyToRDRAM", "0"},
+        {"MARIOPARTY3", "frameBufferEmulation\\copyDepthToRDRAM", "0"},
+        {"MARIOPARTY3", "frameBufferEmulation\\copyAuxToRDRAM", "0"},
+        {"MARIOPARTY3", "frameBufferEmulation\\copyFromRDRAM", "0"},
     };
     for (size_t i = 0; i < sizeof(Values) / sizeof(Values[0]); i++)
     {

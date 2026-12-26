@@ -21,10 +21,11 @@
 //  - Carries state the .pj format leaves out: CPU pipeline/delay-slot state,
 //    LL bit, CP0/CP2 latches, interrupt mirrors, the COP0 random generator,
 //    latched controller buttons, data/instruction cache lines, AI and VI
-//    internal counters and the FlashRAM command state.
+//    internal counters, the FlashRAM command state and the FlashRAM and
+//    EEPROM contents.
 //
 // Not covered yet (see docs/rollback-prototype.md):
-//  - FlashRAM / SRAM / EEPROM / mempak contents (still file-backed)
+//  - SRAM / mempak contents (still file-backed)
 //  - Transfer Pak / Game Boy cart state (MBC banks, cart RAM, RTC)
 //  - Anything held inside the video and audio plugins (the RSP plugin's
 //    registers are carried, its compiled code is not)

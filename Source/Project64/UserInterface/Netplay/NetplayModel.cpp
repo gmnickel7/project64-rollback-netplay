@@ -247,6 +247,10 @@ StadiumGame ClassifyStadium(const std::string & InternalName)
     {
         return Game_MinigameMaster;
     }
+    if (InternalName == "MarioParty3")
+    {
+        return Game_MarioParty3;
+    }
     return Game_NotStadium;
 }
 
@@ -260,12 +264,15 @@ bool IsNetplayGame(const RomHeaderInfo & Info)
     case Game_MinigameMaster:
         // The supported build's header; the whole file is checked as well
         return Info.Crc1 == 0x96503BA2u && Info.Crc2 == 0x4814B65Bu && Info.CountryCode == 'E';
+    case Game_MarioParty3:
+        // The US release; there is only one
+        return Info.Crc1 == 0x7C3829D9u && Info.Crc2 == 0x6E8247CEu && Info.CountryCode == 'E';
     default: return false;
     }
 }
 
 const char * const MinigameMasterSha256 = "be651df04f4525f743ba7fd4410cab9969aba2a546714bd5ce4113e6a5d90015";
-const char * const NetplayGameNames = "Pokemon Stadium, Pokemon Stadium 2, Pokemon Puzzle League or Minigame Master 64";
+const char * const NetplayGameNames = "Pokemon Stadium, Pokemon Stadium 2, Pokemon Puzzle League, Minigame Master 64 or Mario Party 3";
 
 const char * FileSha256ForGame(StadiumGame Game)
 {
@@ -436,6 +443,7 @@ const char * StadiumGameName(StadiumGame Game)
     case Game_Stadium2: return "Pokemon Stadium 2";
     case Game_PuzzleLeague: return "Pokemon Puzzle League";
     case Game_MinigameMaster: return "Minigame Master 64";
+    case Game_MarioParty3: return "Mario Party 3";
     default: return "";
     }
 }

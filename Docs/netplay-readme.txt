@@ -6,10 +6,12 @@ Games you can play
 - Pokemon Stadium 2
 - Pokemon Puzzle League (2 players only)
 - Minigame Master 64 (current build)
+- Mario Party 3 (US)
 Everyone in a match needs the exact same ROM file. The lobby tells you if
 someone's is different.
-Pokemon Puzzle League always starts with every trainer unlocked. Your own
-save file is never changed.
+Pokemon Puzzle League always starts with every trainer unlocked, and Mario
+Party 3 with every board, mode and mini-game. Your own save file is never
+changed, so progress from a match isn't kept.
 
 Setting up (once)
 1. Download Project64-Netplay.zip:

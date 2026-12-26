@@ -86,6 +86,10 @@ enum StadiumGame
     // netplay offers". Only the one known file is let in: see
     // MinigameMasterSha256.
     Game_MinigameMaster = 4,
+    // Mario Party 3 (U) ("MarioParty3"). Saves to EEPROM, and always starts
+    // with everything unlocked (see NetplayPrepareSave). Other regions are left
+    // out: their save layout has not been checked.
+    Game_MarioParty3 = 5,
 };
 
 struct RomHeaderInfo
@@ -103,7 +107,8 @@ StadiumGame ClassifyStadium(const std::string & InternalName);
 // (aimed at its minigames). The Japanese "POKEMON STADIUM" (1998) is left out:
 // it saves to SRAM, and netplay only syncs the host's FlashRAM save.
 // Minigame Master 64 is let in by its exact header (name, CRCs, country);
-// the whole file must then also match FileSha256ForGame.
+// the whole file must then also match FileSha256ForGame. Mario Party 3 is
+// let in by its exact US header.
 bool IsNetplayGame(const RomHeaderInfo & Info);
 // Games let in by one exact file: the SHA-256 (lower-case hex) the whole
 // file must have, in .z64 byte order. Null for the games that are matched by
@@ -113,7 +118,7 @@ const char * FileSha256ForGame(StadiumGame Game);
 // SHA-1 58fa4b3afc402065779e672c1d366069f4c73e9c
 extern const char * const MinigameMasterSha256;
 // The games netplay offers, for messages: "Pokemon Stadium, Pokemon Stadium 2,
-// Pokemon Puzzle League or Minigame Master 64"
+// Pokemon Puzzle League, Minigame Master 64 or Mario Party 3"
 extern const char * const NetplayGameNames;
 
 // SHA-256 of a file read in pieces
